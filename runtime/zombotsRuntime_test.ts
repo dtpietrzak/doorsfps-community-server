@@ -630,7 +630,7 @@ Deno.test("zombots: moving zombie is not relocated and hits maxLifetimeMs cap", 
   assertEquals(h.zombies.has(zid), false, "zombie must be auto-killed at maxLifetimeMs");
 });
 
-Deno.test("zombots: every 17th zombie is tall with 0.85x walk, 1.75x sprint burst, and 0.75s stop", () => {
+Deno.test("zombots: every 17th zombie is tall with 0.85x walk, 2.5x sprint burst, and 0.75s stop", () => {
   const spacedMap: DoorsMap = {
     ...OPEN_MAP,
     zombieSpawns: Array.from({ length: 14 }, (_, i) => ({

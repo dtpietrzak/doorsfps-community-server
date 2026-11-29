@@ -2,10 +2,10 @@
  * Tall zombot variant helpers (1 in every `tallEvery` zombots).
  *
  * Pure game truth shared by server sim, runtime, and client rendering:
- * - Stretched vertically by `tallHeightScale` (1.15x Y, 1x X/Z).
+ * - Stretched vertically by `tallHeightScale` (1.25x Y, 1x X/Z).
  * - Walks at `tallWalkSpeedMultiplier` (0.85x) of normal wave speed.
- * - Every `tallCycleMs` (7.5s), sprints for `tallSprintDurationMs` (1s) at
- *   `tallSprintSpeedMultiplier` (1.75x) of normal wave speed, then stops
+ * - Every `tallCycleMs` (7.5s), sprints for `tallSprintDurationMs` (2s) at
+ *   `tallSprintSpeedMultiplier` (2.5x) of normal wave speed, then stops
  *   walking completely for `tallPauseDurationMs` (0.75s).
  */
 
@@ -54,7 +54,7 @@ export function tallZombotPacePhase(
  * Multiplier applied on top of a tall zombot's base `moveSpeedScale`
  * (`waveSpeed * tallWalkSpeedMultiplier`):
  * - walk: 1 (effective `0.85x` wave speed)
- * - sprint: `tallSprintSpeedMultiplier / tallWalkSpeedMultiplier` (effective `1.75x` wave speed)
+ * - sprint: `tallSprintSpeedMultiplier / tallWalkSpeedMultiplier` (effective `2.5x` wave speed)
  * - pause: 0 (stops walking completely)
  */
 export function tallZombotSpeedFactor(

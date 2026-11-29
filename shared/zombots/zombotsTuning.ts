@@ -67,16 +67,16 @@ export const ZOMBOTS_TUNING = {
      * (unless already a mini or grandpa).
      */
     tallEvery: 17,
-    /** Vertical (Y-only) height scale for a tall zombot (15% taller). */
-    tallHeightScale: 1.15,
+    /** Vertical (Y-only) height scale for a tall zombot (25% taller). */
+    tallHeightScale: 1.25,
     /** Walk speed multiplier for a tall zombot relative to normal wave zombies. */
     tallWalkSpeedMultiplier: 0.85,
     /** Sprint burst speed multiplier for a tall zombot relative to normal wave zombies. */
-    tallSprintSpeedMultiplier: 1.75,
+    tallSprintSpeedMultiplier: 2.5,
     /** Full tall-zombot sprint/pause cycle period (ms). */
     tallCycleMs: 7_500,
-    /** Duration (ms) of each 1.75x sprint burst inside the cycle. */
-    tallSprintDurationMs: 1_000,
+    /** Duration (ms) of each 2.5x sprint burst inside the cycle. */
+    tallSprintDurationMs: 2_000,
     /** Duration (ms) of the complete stop immediately after each sprint. */
     tallPauseDurationMs: 750,
   },

@@ -13,7 +13,7 @@ Deno.test("isTallZombotId matches only tall zombot ids", () => {
   assertEquals(isTallZombotId("player-1"), false);
 });
 
-Deno.test("tallZombotPacePhase cycles 5.75s walk -> 1.0s sprint -> 0.75s pause every 7.5s", () => {
+Deno.test("tallZombotPacePhase cycles 4.75s walk -> 2.0s sprint -> 0.75s pause every 7.5s", () => {
   const {
     tallWalkSpeedMultiplier,
     tallSprintSpeedMultiplier,
@@ -22,10 +22,10 @@ Deno.test("tallZombotPacePhase cycles 5.75s walk -> 1.0s sprint -> 0.75s pause e
     tallPauseDurationMs,
   } = ZOMBOTS_TUNING.zombie;
   assertEquals(tallCycleMs, 7_500);
-  assertEquals(tallSprintDurationMs, 1_000);
+  assertEquals(tallSprintDurationMs, 2_000);
   assertEquals(tallPauseDurationMs, 750);
 
-  const walkMs = tallCycleMs - tallSprintDurationMs - tallPauseDurationMs; // 5750
+  const walkMs = tallCycleMs - tallSprintDurationMs - tallPauseDurationMs; // 4750
   const sprintEndMs = walkMs + tallSprintDurationMs; // 6750
 
   // Cycle 0
