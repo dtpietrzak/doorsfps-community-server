@@ -179,6 +179,49 @@ export function pickWindowCrawlVariant(
   return ((h % WINDOW_CRAWL_VARIANT_COUNT) + 1) as WindowCrawlVariant;
 }
 
+/** The movement keys and yaw a crawl start reads (a `MoveInput` fits). */
+export type WindowCrawlWishInput = {
+  forward: boolean;
+  backward: boolean;
+  left: boolean;
+  right: boolean;
+  yaw: number;
+};
+
+/**
+ * Unit WASD wish direction in the moveStep basis (forward is (-sin, -cos)),
+ * or null with no net keys. The server Player and the local driver both
+ * feed this into {@link tryStartWindowCrawl}.
+ */
+export function windowCrawlWishDirection(
+  input: WindowCrawlWishInput,
+): { x: number; z: number } | null {
+  const sin = Math.sin(input.yaw);
+  const cos = Math.cos(input.yaw);
+  let mx = 0;
+  let mz = 0;
+  if (input.forward) {
+    mx -= sin;
+    mz -= cos;
+  }
+  if (input.backward) {
+    mx += sin;
+    mz += cos;
+  }
+  if (input.left) {
+    mx -= cos;
+    mz += sin;
+  }
+  if (input.right) {
+    mx += cos;
+    mz -= sin;
+  }
+  const len = Math.sqrt(mx * mx + mz * mz);
+  if (len <= 1e-6) return null;
+  const invLen = 1 / len;
+  return { x: mx * invLen, z: mz * invLen };
+}
+
 /**
  * Check whether a zombie at `pos` moving along unit `wishDir` should switch
  * into a window crawl. Returns the initialized crawl state or null.

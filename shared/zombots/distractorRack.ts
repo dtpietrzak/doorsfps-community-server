@@ -10,6 +10,7 @@
  * duration in ticks.
  */
 
+import { TICK_MS } from "../sim/game.ts";
 import { withinRackReach } from "./armory.ts";
 import type { ZompointsSpendResult } from "./zompoints.ts";
 import { ZOMBOTS_TUNING } from "./zombotsTuning.ts";
@@ -49,6 +50,11 @@ export type ActiveDistractor = {
   point: { x: number; z: number };
   endsAtTick: number;
 };
+
+/** One activation's length in sim ticks (online runtime, local driver, playtest). */
+export const DISTRACTOR_DURATION_TICKS = Math.round(
+  ZOMBOTS_TUNING.racks.distractorDurationMs / TICK_MS,
+);
 
 /** How far off the wall centerline (along the rack's facing normal) zombies gather. */
 export const DISTRACTOR_LURE_OFFSET = 1.0;

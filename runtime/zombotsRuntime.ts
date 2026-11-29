@@ -34,6 +34,7 @@ import {
   type ZombotsRack,
 } from "../shared/zombots/armory.ts";
 import {
+  DISTRACTOR_DURATION_TICKS,
   distractorLurePoint,
   DistractorTracker,
 } from "../shared/zombots/distractorRack.ts";
@@ -55,6 +56,7 @@ import {
   resolveZombotsInteract,
   type ZombotsInteractRack,
 } from "../shared/zombots/zombotsInteract.ts";
+import { zombotsInteractRacks } from "../shared/zombots/zombotsInteractSight.ts";
 import {
   type ZombotsLayout,
   zombotsDoorPhases,
@@ -65,6 +67,13 @@ import {
 import { ZombotsMatch } from "../shared/zombots/ZombotsMatch.ts";
 import { ZOMBOTS_TUNING } from "../shared/zombots/zombotsTuning.ts";
 import { ZompointsLedger } from "../shared/zombots/zompoints.ts";
+import {
+  payWaveSurvived,
+  zombieArrivalYaw,
+  ZombotsWaveClock,
+  zombotZombieId,
+  zombotZombieName,
+} from "../shared/zombots/zombotsRunRules.ts";
 import type { SessionHub } from "../transport/types.ts";
 import type { DoorsMap } from "../world/map.ts";
 import { MapCollision } from "../world/MapCollision.ts";
@@ -174,9 +183,8 @@ export class ZombotsRuntime {
   readonly loadedPlayerIds = new Set<string>();
   /** First time each unloaded human was seen (wall clock, load gate). */
   private readonly firstSeenMs = new Map<string, number>();
-  /** Fixed when an intermission starts so the HUD never ticks on its own. */
-  private nextWaveAtTick = 0;
-  private lastPhase: ZombotsMatch["phase"] = "waiting";
+  /** Next-wave tick for the HUD (shared rule in zombotsRunRules.ts). */
+  private waveClock = new ZombotsWaveClock();
   /** Rules events since the last flushed HUD block. */
   private feed: ZombotsFeedEvent[] = [];
   private lastHudKey = "";
@@ -251,7 +259,7 @@ export class ZombotsRuntime {
       headshots: run.headshots,
       openDoorIds: run.doors.openIds(),
       doorPaid: run.doors.paidDoors(),
-      nextWaveAtTick: this.nextWaveAtTick,
+      nextWaveAtTick: this.waveClock.nextWaveAtTick,
       ...(events ? { events } : {}),
       distractorUses: run.distractor.uses,
       ...(activeDistractor
@@ -304,7 +312,7 @@ export class ZombotsRuntime {
       const over = this.applyIntent(run, intent, tick);
       if (over) result.gameOver = over;
     }
-    this.trackPhase(run, tick);
+    this.waveClock.track(run.match, tick, TICK_MS);
     this.markHudIfChanged();
     return result;
   }
@@ -398,8 +406,7 @@ export class ZombotsRuntime {
     this.pendingEvents = [];
     this.pendingInteracts.clear();
     this.feed = [];
-    this.nextWaveAtTick = 0;
-    this.lastPhase = "waiting";
+    this.waveClock = new ZombotsWaveClock();
     const map = zombotsPadMap(this.deps.map());
     if (!this.plan || this.plan.map.name !== map.name) {
       this.plan = buildMapPlan(map);
@@ -545,8 +552,6 @@ export class ZombotsRuntime {
       spawnGate: gate,
       seq: this.zombieSeq,
     });
-    const cx = (map.bounds.minX + map.bounds.maxX) * 0.5;
-    const cz = (map.bounds.minZ + map.bounds.maxZ) * 0.5;
     for (const d of decisions) {
       if (d.kind === "kill") {
         this.logStuck(`kill:${d.reason}`, run, d.id, players.get(d.id) ?? { x: NaN, z: NaN }, d.stats);
@@ -556,7 +561,7 @@ export class ZombotsRuntime {
       }
       const p = players.get(d.id);
       if (!p) continue;
-      const yaw = Math.atan2(-(cx - d.spawn.p.x), -(cz - d.spawn.p.z));
+      const yaw = zombieArrivalYaw(map.bounds, d.spawn.p);
       p.applySpawn({ x: d.spawn.p.x, z: d.spawn.p.z, yaw }, tick);
       this.logStuck("relocate", run, d.id, d.from, d.stats, d.spawn.id);
     }
@@ -828,7 +833,7 @@ export class ZombotsRuntime {
       eye,
       isDowned: run.match.downed.has(playerId),
       tick,
-      durationTicks: Math.round(ZOMBOTS_TUNING.racks.distractorDurationMs / TICK_MS),
+      durationTicks: DISTRACTOR_DURATION_TICKS,
       trySpend: (cost) => {
         const spent = run.ledger.trySpend(playerId, cost, "distractor");
         if (spent.ok) paid.push(spent.intent);
@@ -857,8 +862,7 @@ export class ZombotsRuntime {
         return null;
       case "waveCleared": {
         this.feed.push(intent);
-        const living = [...run.match.humans].filter((id) => !run.match.downed.has(id));
-        for (const paid of run.ledger.awardWaveSurvived(living)) this.feed.push(paid);
+        this.feed.push(...payWaveSurvived(run.match, run.ledger));
         return null;
       }
       case "runOver":
@@ -876,22 +880,14 @@ export class ZombotsRuntime {
   ): void {
     this.zombieSeq += 1;
     const n = this.zombieSeq;
-    const map = this.deps.map();
-    const cx = (map.bounds.minX + map.bounds.maxX) * 0.5;
-    const cz = (map.bounds.minZ + map.bounds.maxZ) * 0.5;
     const spawned = this.deps.bots.spawnZombie({
       // The client reads the grandpa / tall prefix to hunch or stretch the body.
-      id: intent.grandpa
-        ? `bot:zombie-grandpa-${n}`
-        : intent.tall
-        ? `bot:zombie-tall-${n}`
-        : `bot:zombie-${n}`,
-      name: n === 1 ? "zombie" : `zombie${n}`,
+      id: zombotZombieId(intent, n),
+      name: zombotZombieName(n),
       team: ZOMBOTS_ZOMBIE_TEAM,
       x: intent.p.x,
       z: intent.p.z,
-      // Player yaw: forward is (-sin, -cos).
-      yaw: Math.atan2(-(cx - intent.p.x), -(cz - intent.p.z)),
+      yaw: zombieArrivalYaw(this.deps.map().bounds, intent.p),
       maxHealth: intent.health,
       moveSpeedScale: intent.speedScale,
       modelScale: intent.modelScale,
@@ -924,15 +920,6 @@ export class ZombotsRuntime {
     });
   }
 
-  private trackPhase(run: Run, tick: number): void {
-    const phase = run.match.phase;
-    if (phase === "intermission" && this.lastPhase !== "intermission") {
-      this.nextWaveAtTick = tick + Math.round(run.match.msUntilNextWave / TICK_MS);
-    }
-    if (phase !== "intermission") this.nextWaveAtTick = 0;
-    this.lastPhase = phase;
-  }
-
   private markHudIfChanged(): void {
     const run = this.run;
     if (!run) return;
@@ -962,16 +949,7 @@ export function zombotsPadMap(map: DoorsMap): DoorsMap {
 function buildMapPlan(map: DoorsMap): MapPlan {
   const layout = zombotsLayout(map);
   const doorPhases = zombotsDoorPhases(layout);
-  const racks: ZombotsInteractRack[] = [];
-  for (const rack of map.gunRacks ?? []) {
-    const placed = layout.rackPhase.find((r) => r.rackId === rack.id);
-    const entry: ZombotsRack = {
-      id: rack.id,
-      weapon: rack.weapon,
-      center: { x: rack.center.x, z: rack.center.z },
-    };
-    racks.push({ rack: entry, facing: placed?.facing ?? null });
-  }
+  const racks = zombotsInteractRacks(map, layout);
   if (layout.errors.length > 0) {
     console.warn(
       `[zombots] map "${map.name}" layout has ${layout.errors.length} error(s): ${layout.errors[0]}`,

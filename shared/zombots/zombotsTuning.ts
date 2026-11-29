@@ -5,7 +5,14 @@
  */
 
 export const ZOMBOTS_TUNING = {
-  players: { min: 1, max: 4 },
+  players: {
+    /**
+     * In-match human-count clamp. A run keeps going if people leave, so this
+     * stays 1. Starting a party uses `ZOMBOTS_PARTY_MIN_PLAYERS`.
+     */
+    min: 1,
+    max: 4,
+  },
 
   timing: {
     /** Before wave 1 once the first human has loaded. */
@@ -142,3 +149,15 @@ export const ZOMBOTS_TUNING = {
 } as const;
 
 export type ZombotsTuning = typeof ZOMBOTS_TUNING;
+
+/**
+ * Humans required to press Let's Go. Local dev (the Vite client and
+ * `deno task dev` on the authority) may start with one. Wave math still
+ * uses `players.min`, so a run that drops to one human keeps that curve.
+ */
+export const ZOMBOTS_PARTY_MIN_PLAYERS = 2;
+
+/** `devSolo` is localhost only. Production always uses the party minimum. */
+export function zombotsStartMinPlayers(devSolo: boolean): number {
+  return devSolo ? 1 : ZOMBOTS_PARTY_MIN_PLAYERS;
+}

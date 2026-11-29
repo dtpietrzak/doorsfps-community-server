@@ -120,6 +120,7 @@ import {
   WINDOW_CRAWL_TICKS,
   type WindowCrawlState,
   type WindowCrawlVariant,
+  windowCrawlWishDirection,
 } from "../shared/zombots/windowCrawl.ts";
 import { PI, TWO_PI } from "../shared/math/index.ts";
 
@@ -3476,7 +3477,7 @@ export class Player {
       prevInputCrouch: this.prevInputCrouch,
     };
 
-    // Tall zombot pace cycle: 0.85x walk → 1s burst at 1.75x → 0.75s full stop.
+    // Tall zombot pace cycle: 0.85x walk → 2s burst at 2.5x → 0.75s full stop.
     const tallPace = isTallZombotId(this.id)
       ? tallZombotSpeedFactor(Math.max(0, tick - this.spawnedAtTick) * DT * 1000)
       : 1;
@@ -3493,33 +3494,12 @@ export class Player {
     ) {
       const portals = collision.windowCrawlPortals();
       if (portals.length > 0) {
-        const sin = Math.sin(moveInput.yaw);
-        const cos = Math.cos(moveInput.yaw);
-        let mx = 0;
-        let mz = 0;
-        if (moveInput.forward) {
-          mx -= sin;
-          mz -= cos;
-        }
-        if (moveInput.backward) {
-          mx += sin;
-          mz += cos;
-        }
-        if (moveInput.left) {
-          mx -= cos;
-          mz += sin;
-        }
-        if (moveInput.right) {
-          mx += cos;
-          mz -= sin;
-        }
-        const len = Math.sqrt(mx * mx + mz * mz);
-        if (len > 1e-6) {
-          const invLen = 1 / len;
+        const wish = windowCrawlWishDirection(moveInput);
+        if (wish !== null) {
           const started = tryStartWindowCrawl(
             portals,
             { x: this.x, z: this.z },
-            { x: mx * invLen, z: mz * invLen },
+            wish,
             this.id,
             tick,
           );

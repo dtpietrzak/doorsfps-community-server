@@ -21,12 +21,38 @@ export type TallZombotPaceTuning = {
   readonly tallPauseDurationMs: number;
 };
 
+/** Every zombie id starts with this (ids are built in zombotsRunRules.ts). */
+export const ZOMBOT_ZOMBIE_ID_PREFIX = "bot:zombie-";
+/** Slow, tanky, hunched zombies (the client hunches the body). */
+export const ZOMBOT_GRANDPA_ID_PREFIX = "bot:zombie-grandpa-";
+/** Tall sprinters (the client stretches the body). */
+export const ZOMBOT_TALL_ID_PREFIX = "bot:zombie-tall-";
+
 /**
- * True for tall sprinter zombots (`bot:zombie-tall-<n>`,
- * server-community/runtime/zombotsRuntime.ts). Still a zombot.
+ * True for tall sprinter zombots (`bot:zombie-tall-<n>`, built by
+ * `zombotZombieId` in zombotsRunRules.ts). Still a zombot.
  */
 export function isTallZombotId(id: string): boolean {
-  return id.startsWith("bot:zombie-tall-");
+  return id.startsWith(ZOMBOT_TALL_ID_PREFIX);
+}
+
+/** True for any zombot zombie id (`bot:zombie-<n>`, `-grandpa-`, `-tall-`). */
+export function isZombotZombieId(id: string): boolean {
+  return id.startsWith(ZOMBOT_ZOMBIE_ID_PREFIX);
+}
+
+/**
+ * Tall zombots plow through the rest of the horde: other non-tall zombies are
+ * not solid to a tall mover, while the tall body stays solid to them, so the
+ * regular player clip shoves them out of its path. Humans and other tall
+ * zombots stay solid both ways.
+ */
+export function tallZombotIgnoresBody(
+  moverId: string,
+  otherId: string,
+): boolean {
+  return isTallZombotId(moverId) && isZombotZombieId(otherId) &&
+    !isTallZombotId(otherId);
 }
 
 /**

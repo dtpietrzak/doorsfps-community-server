@@ -27,8 +27,13 @@ import {
   type SkillProductId,
 } from "../shared/sim/skills.ts";
 import { rollDamageVariation } from "../shared/sim/game.ts";
-import { isTallZombotId } from "../shared/zombots/tallZombot.ts";
+import {
+  isTallZombotId,
+  isZombotZombieId,
+  tallZombotIgnoresBody,
+} from "../shared/zombots/tallZombot.ts";
 import { ZOMBOTS_TUNING } from "../shared/zombots/zombotsTuning.ts";
+import { zombieBiteInReach } from "../shared/zombots/zombotsRunRules.ts";
 import {
   createMatchSimRngStreams,
   generateMatchSeed,
@@ -86,7 +91,10 @@ import {
   WIN_SCORE,
 } from "../protocol/network.ts";
 import type { MapCollision } from "../world/MapCollision.ts";
-import type { PlayerClipPose } from "../shared/sim/playerClip.ts";
+import {
+  moverCenterInside,
+  type PlayerClipPose,
+} from "../shared/sim/playerClip.ts";
 import {
   clampHitDamage,
   HAWKEYES_PELLET_CONE_SCALE,
@@ -2903,10 +2911,7 @@ export class PlayerManager {
     // Zombie bite: the pistol-whip ray is a couple of meters. A zombie only
     // connects when its body is on the target. Same planar reach the brain uses.
     if (attacker.climbsWindows) {
-      const dx = attacker.x - victim.x;
-      const dz = attacker.z - victim.z;
-      const reach = ZOMBOTS_TUNING.zombie.meleeRange;
-      if (dx * dx + dz * dz > reach * reach) {
+      if (!zombieBiteInReach(attacker, victim)) {
         shot.hitId = null;
         shot.hitZone = null;
         shot.hitPoint = null;
@@ -3687,6 +3692,11 @@ export class PlayerManager {
       // one tight pad where two bodies can resolve to the same corner point.
       // Overlap there is not fatal; they walk apart.
       if (player.downOnDeath) continue;
+      // A zombie a tall zombot is shoving into a wall is not stuck; it gets
+      // squeezed out as the tall one passes.
+      if (player.lastOverlapOof && this.pinnedByTallZombot(player, obstacles)) {
+        continue;
+      }
       if (player.lastOverlapOof && player.dieFromOverlap(tick, nowMs)) {
         player.deaths += 1;
         deaths.push(this.overlapDeathPacket(player));
@@ -3707,11 +3717,29 @@ export class PlayerManager {
     }
   }
 
+  /** Zombot zombie whose body center sits inside a tall zombot's cylinder. */
+  private pinnedByTallZombot(
+    player: Player,
+    obstacles: readonly PlayerClipPose[],
+  ): boolean {
+    if (!isZombotZombieId(player.id) || isTallZombotId(player.id)) return false;
+    const tall = obstacles.filter((o) => o.id && isTallZombotId(o.id));
+    if (tall.length === 0) return false;
+    return moverCenterInside({
+      id: player.id,
+      x: player.x,
+      y: player.y,
+      z: player.z,
+      crouch: player.crouch,
+    }, tall);
+  }
+
   /** Alive players other than `id` — static obstacles for the current mover. */
   public clipObstaclesExcept(id: string): PlayerClipPose[] {
     const out: PlayerClipPose[] = [];
     for (const p of this.simulationRoster()) {
       if (p.id === id || !p.alive) continue;
+      if (tallZombotIgnoresBody(id, p.id)) continue;
       out.push({
         id: p.id,
         x: p.x,

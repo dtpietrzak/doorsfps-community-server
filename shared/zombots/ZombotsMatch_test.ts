@@ -1,12 +1,28 @@
 import { assertEquals } from "@std/assert";
 import { createSimRng } from "../sim/simRng.ts";
-import type { ZombotsEvent, ZombotsIntent, ZombotsSpawnPoint } from "./types.ts";
+import type {
+  ZombotsEvent,
+  ZombotsIntent,
+  ZombotsSpawnPoint,
+} from "./types.ts";
 import {
   ZombotsMatch,
-  zombotsWavePlan,
   type ZombotsMatchTuning,
+  zombotsWavePlan,
 } from "./ZombotsMatch.ts";
-import { ZOMBOTS_TUNING } from "./zombotsTuning.ts";
+import {
+  ZOMBOTS_PARTY_MIN_PLAYERS,
+  ZOMBOTS_TUNING,
+  zombotsStartMinPlayers,
+} from "./zombotsTuning.ts";
+
+Deno.test("zombots party start is 2–4 unless localhost dev", () => {
+  assertEquals(ZOMBOTS_PARTY_MIN_PLAYERS, 2);
+  assertEquals(ZOMBOTS_TUNING.players.max, 4);
+  assertEquals(ZOMBOTS_TUNING.players.min, 1);
+  assertEquals(zombotsStartMinPlayers(false), 2);
+  assertEquals(zombotsStartMinPlayers(true), 1);
+});
 
 const OPEN = (): boolean => true;
 
@@ -105,7 +121,8 @@ Deno.test("zombotsWavePlan scales with humans and steps on the stock table", () 
   );
   assertEquals(
     stepped.meleeDamage,
-    ZOMBOTS_TUNING.zombie.baseMeleeDamage + ZOMBOTS_TUNING.zombie.meleeDamagePerStep,
+    ZOMBOTS_TUNING.zombie.baseMeleeDamage +
+      ZOMBOTS_TUNING.zombie.meleeDamagePerStep,
   );
   assertEquals(zombotsWavePlan(4, 1).count, 12);
   assertEquals(zombotsWavePlan(4, 1).step, 1);
@@ -185,7 +202,11 @@ Deno.test("first intermission starts the wave on time and spaces spawns", () => 
   assertEquals(match.phase, "wave");
   assertEquals(match.wave, 1);
   assertEquals(match.msUntilNextWave, 0);
-  assertEquals(started[0], { kind: "waveStart", wave: 1, zombieCount: plan.count });
+  assertEquals(started[0], {
+    kind: "waveStart",
+    wave: 1,
+    zombieCount: plan.count,
+  });
   assertEquals(plan.count, 10);
   assertEquals(started[1], {
     kind: "spawnZombie",
@@ -227,7 +248,11 @@ Deno.test("four humans scale the first wave from the stock table", () => {
 
 Deno.test("pending spawns count against maxAlive", () => {
   const tuning = withTuning({
-    timing: { firstIntermissionMs: 10, intermissionMs: 10, spawnIntervalMs: 100 },
+    timing: {
+      firstIntermissionMs: 10,
+      intermissionMs: 10,
+      spawnIntervalMs: 100,
+    },
     waves: {
       baseCount: 5,
       growthPerWave: 0,
@@ -371,10 +396,14 @@ Deno.test("an empty spawn list emits no zombies and can still wipe", () => {
     },
     tuning,
   });
-  const started = match.tick(tuning.timing.firstIntermissionMs, [join("p")], () => {
-    gates += 1;
-    return true;
-  });
+  const started = match.tick(
+    tuning.timing.firstIntermissionMs,
+    [join("p")],
+    () => {
+      gates += 1;
+      return true;
+    },
+  );
   assertEquals(started, [{ kind: "waveStart", wave: 1, zombieCount: 3 }]);
   assertEquals(match.phase, "wave");
   assertEquals(match.zombiesLeft, 3);
@@ -425,7 +454,9 @@ Deno.test("a wave clears only after every one of its zombies is dead", () => {
   assertEquals(match.zombiesLeft, 1);
   assertEquals(match.phase, "wave");
 
-  assertEquals(spawnIds(match.tick(tuning.timing.spawnIntervalMs, [], OPEN)), ["a"]);
+  assertEquals(spawnIds(match.tick(tuning.timing.spawnIntervalMs, [], OPEN)), [
+    "a",
+  ]);
   assertEquals(match.tick(0, [spawned("z3")], OPEN), []);
   assertEquals(match.zombiesLeft, 1);
   assertEquals(match.phase, "wave");
@@ -450,14 +481,21 @@ Deno.test("a wave clears only after every one of its zombies is dead", () => {
 
 Deno.test("later waves scale with who is connected, and downed humans stay down", () => {
   const tuning = withTuning({
-    timing: { firstIntermissionMs: 100, intermissionMs: 100, spawnIntervalMs: 0 },
+    timing: {
+      firstIntermissionMs: 100,
+      intermissionMs: 100,
+      spawnIntervalMs: 0,
+    },
     waves: { maxAlive: 30 },
   });
   const match = new ZombotsMatch({ zombieSpawns: [PAD], rng: () => 0, tuning });
   const first = match.tick(100, [join("a")], OPEN);
   assertEquals(first[0], { kind: "waveStart", wave: 1, zombieCount: 6 });
 
-  assertEquals(match.tick(0, [join("b"), join("c"), join("d"), down("a")], OPEN), []);
+  assertEquals(
+    match.tick(0, [join("b"), join("c"), join("d"), down("a")], OPEN),
+    [],
+  );
   assertEquals(match.phase, "wave");
   assertEquals(match.downed.has("a"), true);
   assertEquals(match.humans.size, 4);
@@ -522,7 +560,8 @@ Deno.test("spawn intents carry the stepped health, speed and damage", () => {
   );
   assertEquals(
     wave2.meleeDamage,
-    ZOMBOTS_TUNING.zombie.baseMeleeDamage + ZOMBOTS_TUNING.zombie.meleeDamagePerStep,
+    ZOMBOTS_TUNING.zombie.baseMeleeDamage +
+      ZOMBOTS_TUNING.zombie.meleeDamagePerStep,
   );
   assertEquals(wave2.speedScale > ZOMBOTS_TUNING.zombie.baseSpeedScale, true);
   assertEquals(wave2.speedScale <= ZOMBOTS_TUNING.zombie.maxSpeedScale, true);
@@ -558,7 +597,11 @@ Deno.test("everyone down ends the run once", () => {
   assertEquals(match.tick(0, [join("a")], OPEN), []);
   assertEquals(match.downed.has("a"), true);
 
-  const ended = match.tick(5_000, [down("b"), killed("ghost"), join("c")], OPEN);
+  const ended = match.tick(
+    5_000,
+    [down("b"), killed("ghost"), join("c")],
+    OPEN,
+  );
   assertEquals(ended, [{ kind: "runOver", waveReached: 1 }]);
   assertEquals(match.phase, "over");
   assertEquals(match.wave, 1);
@@ -590,7 +633,11 @@ Deno.test("everyone down ends the run once", () => {
     rng: () => 0,
     tuning: oneZombie,
   });
-  sameStep.tick(oneZombie.timing.firstIntermissionMs, [join("a"), join("b")], OPEN);
+  sameStep.tick(
+    oneZombie.timing.firstIntermissionMs,
+    [join("a"), join("b")],
+    OPEN,
+  );
   const intents = sameStep.tick(
     tuning.timing.intermissionMs,
     [spawned("z1"), killed("z1"), down("a"), down("b")],
@@ -640,7 +687,11 @@ Deno.test("leaving humans end the run only when nobody is left standing", () => 
   assertEquals(match.tick(1_000, [join("a")], OPEN), []);
 
   // Leaving during the wave does not squeeze a spawn into that same step.
-  const inWave = new ZombotsMatch({ zombieSpawns: [PAD], rng: () => 0, tuning });
+  const inWave = new ZombotsMatch({
+    zombieSpawns: [PAD],
+    rng: () => 0,
+    tuning,
+  });
   inWave.tick(tuning.timing.firstIntermissionMs, [join("a")], OPEN);
   assertEquals(inWave.wave, 1);
   const leftMidWave = inWave.tick(10_000, [left("a")], OPEN);
@@ -666,14 +717,22 @@ Deno.test("leaving humans end the run only when nobody is left standing", () => 
     rng: () => 0,
     tuning,
   });
-  lastLiving.tick(tuning.timing.firstIntermissionMs, [join("a"), join("b")], OPEN);
+  lastLiving.tick(
+    tuning.timing.firstIntermissionMs,
+    [join("a"), join("b")],
+    OPEN,
+  );
   lastLiving.tick(0, [down("a")], OPEN);
   assertEquals(lastLiving.tick(0, [left("b")], OPEN), [
     { kind: "runOver", waveReached: 1 },
   ]);
 
   // playerLeft drops the body. A later join of that id is alive again.
-  const rejoined = new ZombotsMatch({ zombieSpawns: [PAD], rng: () => 0, tuning });
+  const rejoined = new ZombotsMatch({
+    zombieSpawns: [PAD],
+    rng: () => 0,
+    tuning,
+  });
   rejoined.tick(0, [join("a"), join("b")], OPEN);
   rejoined.tick(0, [down("a")], OPEN);
   rejoined.tick(0, [left("a")], OPEN);
@@ -685,7 +744,11 @@ Deno.test("leaving humans end the run only when nobody is left standing", () => 
 
 Deno.test("a seeded rng repeats the same intents", () => {
   const tuning = withTuning({
-    timing: { firstIntermissionMs: 100, intermissionMs: 150, spawnIntervalMs: 100 },
+    timing: {
+      firstIntermissionMs: 100,
+      intermissionMs: 150,
+      spawnIntervalMs: 100,
+    },
     waves: {
       baseCount: 3,
       growthPerWave: 1,
@@ -794,7 +857,9 @@ Deno.test("every 10th zombot across waves is a smaller double-speed mini", () =>
     assertEquals(
       intent.health,
       isGrandpa
-        ? Math.round(plan.health * ZOMBOTS_TUNING.zombie.grandpaHealthMultiplier)
+        ? Math.round(
+          plan.health * ZOMBOTS_TUNING.zombie.grandpaHealthMultiplier,
+        )
         : plan.health,
       `zombot ${seq} health`,
     );
