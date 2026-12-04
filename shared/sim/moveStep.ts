@@ -21,6 +21,7 @@ import {
   SPRINT_DURATION_S,
   sprintDrainPerSecond,
   sprintRegenPerSecond,
+  TICK_HZ,
 } from "./game.ts";
 import {
   distance2,
@@ -170,9 +171,19 @@ export type MoveState = {
    * or stance follows the key (melee lunge).
    */
   slideForceCrouch: boolean;
-  /** Previous step's crouch key — rising-edge slide detect. */
-  prevInputCrouch: boolean;
+  /**
+   * Ticks the crouch input has been held, capped at {@link CROUCH_HOLD_TICKS}
+   * (a decided hold). 0 = up. Released before the cap it was a tap: slide.
+   */
+  crouchHeldTicks: number;
 };
+
+/**
+ * When not sprinting, crouch held this long (180 ms) stays a crouch on
+ * release; let go sooner and it transitions from crouch into a slide.
+ * Counted in fixed sim ticks.
+ */
+export const CROUCH_HOLD_TICKS = Math.round(TICK_HZ * 0.18);
 
 export type MoveStepOptions = {
   /**
@@ -190,6 +201,12 @@ export type MoveStepOptions = {
    * stamina threshold to *start*; regen still runs when not sprinting.
    */
   stallStaminaSpend?: boolean;
+  /**
+   * When true (server repeating a bundled client's last input during network
+   * queue starvation), do not advance `crouchHeldTicks` toward the hold cap so
+   * jitter cannot turn a client's tap-slide into a server crouch hold.
+   */
+  holdCrouchTimer?: boolean;
 };
 
 export type MoveStepResult = {
@@ -304,7 +321,7 @@ export function createMoveState(
     slideDirX: partial?.slideDirX ?? 0,
     slideDirZ: partial?.slideDirZ ?? 0,
     slideForceCrouch: partial?.slideForceCrouch ?? false,
-    prevInputCrouch: partial?.prevInputCrouch ?? false,
+    crouchHeldTicks: partial?.crouchHeldTicks ?? 0,
   };
 }
 
@@ -394,6 +411,7 @@ export function stepMove(
   const weaponMoveMult = opts.weaponMoveMult ?? 1;
   const moveSpeedScale = opts.moveSpeedScale ?? 1;
   const stallStaminaSpend = Boolean(opts.stallStaminaSpend);
+  const holdCrouchTimer = Boolean(opts.holdCrouchTimer);
 
   const s: MoveState = {
     x: stateIn.x,
@@ -407,7 +425,7 @@ export function stepMove(
     slideDirX: stateIn.slideDirX,
     slideDirZ: stateIn.slideDirZ,
     slideForceCrouch: stateIn.slideForceCrouch,
-    prevInputCrouch: stateIn.prevInputCrouch,
+    crouchHeldTicks: stateIn.crouchHeldTicks,
   };
 
   let jumped = false;
@@ -415,12 +433,42 @@ export function stepMove(
   let meleeLungeStarted = false;
 
   if (input) {
+    // Hybrid crouch / slide:
+    // - Crouch always engages immediately on press (0 ms).
+    // - Sprinting + crouch press: instant slide on button down (0 ms).
+    // - Not sprinting + crouch tap (released inside CROUCH_HOLD_TICKS):
+    //   transitions from crouch into a slide on release.
+    // - Not sprinting + crouch hold (past CROUCH_HOLD_TICKS): stays crouched
+    //   until release without sliding.
+    // - Airborne press: immediate crouch, never slides on landing/release.
+    const heldBefore = s.crouchHeldTicks;
+    const crouchRising = Boolean(input.crouch) && heldBefore === 0;
+    let tapReleased = false;
+    if (input.crouch) {
+      if (crouchRising && input.sprint) {
+        if (
+          tryStartMoveBurst(s, input, {
+            forceCrouch: true,
+            stallStaminaSpend,
+          })
+        ) {
+          slideStarted = true;
+        }
+        // Decided hold so releasing during or after the slide can't re-tap.
+        s.crouchHeldTicks = CROUCH_HOLD_TICKS;
+      } else if (heldBefore >= CROUCH_HOLD_TICKS || !s.onGround) {
+        s.crouchHeldTicks = CROUCH_HOLD_TICKS;
+      } else if (!holdCrouchTimer) {
+        s.crouchHeldTicks = heldBefore + 1;
+      }
+    } else {
+      tapReleased = heldBefore > 0 && heldBefore < CROUCH_HOLD_TICKS;
+      s.crouchHeldTicks = 0;
+    }
     const wantCrouch = Boolean(input.crouch);
-    const crouchRising = wantCrouch && !s.prevInputCrouch;
-    s.prevInputCrouch = wantCrouch;
 
-    // Crouch-slide: rising crouch + forward-ish + ground + stamina.
-    if (crouchRising) {
+    // Non-sprint crouch-slide: tap released + forward-ish + ground + stamina.
+    if (tapReleased) {
       if (
         tryStartMoveBurst(s, input, {
           forceCrouch: true,
@@ -520,9 +568,12 @@ export function stepMove(
       s.slideRemaining = max(0, s.slideRemaining - dt);
       if (s.slideRemaining <= 0) {
         clearSlide(s);
-        // After slide: stay crouched only if still holding crouch,
-        // or if standing would clip a floating wall / overhead solid.
-        if (!wantCrouch && s.crouch) {
+        // After slide: if crouch is already held (even inside the tap window),
+        // promote it to a decided hold so we stay crouched without popping up
+        // for a few ticks and ducking back down.
+        if (input.crouch && s.crouch) {
+          s.crouchHeldTicks = CROUCH_HOLD_TICKS;
+        } else if (!wantCrouch && s.crouch) {
           const feetY = max(0, s.y - moveEyeHeight(true));
           if (
             collision.hasHeadroom(
@@ -563,9 +614,8 @@ export function stepMove(
       jumped = true;
     }
   } else {
-    // Keep the crouch edge while ducked so a dropped packet cannot look like
-    // a fresh crouch press (that restarts a 0.4s slide and bobs the camera).
-    if (!s.crouch) s.prevInputCrouch = false;
+    // A dropped tick leaves crouchHeldTicks alone: it is neither a release
+    // (no phantom tap-slide) nor more hold time.
     // No input this tick — standing still for regen purposes.
     if (s.slideRemaining > 0) {
       // Commit slide even if input drops mid-burst.

@@ -572,6 +572,11 @@ export interface SnapshotPlayer {
    */
   sprintStamina?: number;
   /**
+   * Crouch input hold count (sim `crouchHeldTicks`): seeds prediction's
+   * tap = slide / hold = crouch state. Sent with sprintStamina.
+   */
+  crouchHeldTicks?: number;
+  /**
    * Active ability windows. Omitted when none are active.
    * Used for local prediction reconcile + remotes (Glitch).
    */

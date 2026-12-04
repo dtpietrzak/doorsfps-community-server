@@ -45,6 +45,7 @@
       },
       "alive": true,
       "crouch": false,
+      "crouchHeldTicks": 0,
       "deaths": 0,
       "diedAtTick": null,
       "enemyDoorSinceTick": null,
@@ -3247,7 +3248,6 @@
           "z": 2.5
         }
       ],
-      "prevInputCrouch": false,
       "reloadEndsAtTick": null,
       "score": 0,
       "skillLoadout": null,
@@ -3265,7 +3265,7 @@
       "weaponId": 0,
       "weaponLoadouts": [
         {
-          "ammoInMag": 7,
+          "ammoInMag": 12,
           "spareClips": 2,
           "weaponId": 0
         },
@@ -3275,7 +3275,7 @@
           "weaponId": 1
         },
         {
-          "ammoInMag": 5,
+          "ammoInMag": 7,
           "chambered": true,
           "spareClips": 10,
           "weaponId": 2
@@ -3310,6 +3310,7 @@
       },
       "alive": true,
       "crouch": false,
+      "crouchHeldTicks": 0,
       "deaths": 1,
       "diedAtTick": null,
       "enemyDoorSinceTick": null,
@@ -3392,7 +3393,6 @@
           "z": 39.43
         }
       ],
-      "prevInputCrouch": false,
       "reloadEndsAtTick": null,
       "score": 0,
       "skillLoadout": null,
@@ -3410,7 +3410,7 @@
       "weaponId": 0,
       "weaponLoadouts": [
         {
-          "ammoInMag": 7,
+          "ammoInMag": 12,
           "spareClips": 2,
           "weaponId": 0
         },
@@ -3420,7 +3420,7 @@
           "weaponId": 1
         },
         {
-          "ammoInMag": 5,
+          "ammoInMag": 7,
           "chambered": true,
           "spareClips": 10,
           "weaponId": 2
@@ -3443,6 +3443,6 @@
     "spread": 1536079110
   },
   "runtimeMatchId": "regression-respawn",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "tick": 417
 }

@@ -209,18 +209,18 @@ const MOVES: Record<string, (t: number) => Moves> = {
     sprint: true,
     crouch: false,
   }),
-  // Rising crouch every half second starts a slide each time it can.
+  // Short crouch tap (< CROUCH_HOLD_TICKS) every half second starts a slide on release.
   "slide": (t) => ({
     forward: true,
     jump: false,
     sprint: true,
-    crouch: t % 30 < 15,
+    crouch: t % 30 < 3,
   }),
   "slide jump": (t) => ({
     forward: true,
-    jump: t % 30 === 3,
+    jump: t % 30 === 5,
     sprint: true,
-    crouch: t % 30 < 15,
+    crouch: t % 30 < 3,
   }),
   "crouch jump": () => ({
     forward: true,

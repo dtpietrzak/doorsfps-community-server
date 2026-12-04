@@ -38,7 +38,7 @@ import { deepFreeze } from "./recordedInitialState.ts";
  * Bump on checkpoint shape changes. 17.1 records this stamp on the current
  * format row. A schema bump is a checkpoint dialect, not a format-version bump.
  */
-export const CHECKPOINT_SCHEMA_VERSION = 1 as const;
+export const CHECKPOINT_SCHEMA_VERSION = 2 as const;
 
 /** Opaque xorshift32 cursor words for the five resume streams. */
 export type CheckpointRngCursors = {
@@ -158,11 +158,11 @@ export type CheckpointPlayerState = {
   readonly slideDirZ: number;
   readonly slideForceCrouch: boolean;
   /**
-   * Previous step's crouch key (moveStep rising-edge slide detect). Without it
-   * a player holding crouch across a checkpoint "presses" crouch on resume and
-   * starts a slide live never had.
+   * Crouch input hold count (moveStep tap = slide / hold = crouch). Without it
+   * a crouch held across a checkpoint would restart the count on resume and
+   * release as a tap-slide live never had.
    */
-  readonly prevInputCrouch: boolean;
+  readonly crouchHeldTicks: number;
   /** Last ground landing tick (landing pose in lag-comp hit volumes); null = none. */
   readonly lastLandedAtTick: number | null;
   /**
@@ -295,7 +295,7 @@ function capturePlayerState(
     slideDirX: player.slideDirX,
     slideDirZ: player.slideDirZ,
     slideForceCrouch: player.slideForceCrouch,
-    prevInputCrouch: player.previousInputCrouch,
+    crouchHeldTicks: player.crouchHoldTicks,
     lastLandedAtTick: player.lastLandedTick,
     poseHistory: player.checkpointPoseHistory(),
     health: player.health,

@@ -139,7 +139,7 @@ Deno.test("raid reinforcements stop spawning after game over", () => {
   assertEquals(bots.count, 2);
 });
 
-Deno.test("raid boss wave spawns exactly two enlarged 200 HP slow bots", () => {
+Deno.test("raid boss wave spawns exactly two enlarged 150 HP (200 × 0.75) slow bots", () => {
   const collision = new MapCollision(testMap());
   const players = new PlayerManager(collision);
   const bots = new BotManager(players);
@@ -154,8 +154,8 @@ Deno.test("raid boss wave spawns exactly two enlarged 200 HP slow bots", () => {
   assertEquals(bosses.length, 2);
   for (const boss of bosses) {
     assertEquals(boss.team, "B");
-    assertEquals(boss.health, 200);
-    assertEquals(boss.maxHealth, 200);
+    assertEquals(boss.health, 150);
+    assertEquals(boss.maxHealth, 150);
     assertEquals(boss.modelScale, 1.15);
     assertEquals(boss.moveSpeedScale, 0.65);
     assertEquals(boss.isRaidBot, true);
@@ -189,8 +189,8 @@ Deno.test("raid mini wave spawns fragile fast small bots in pairs", () => {
   );
   for (const mini of minis) {
     assertEquals(mini.team, "B");
-    assertEquals(mini.health, 20);
-    assertEquals(mini.maxHealth, 20);
+    assertEquals(mini.health, 15);
+    assertEquals(mini.maxHealth, 15);
     assertEquals(mini.modelScale, 0.8);
     assertEquals(mini.moveSpeedScale, 1.3);
     assertEquals(mini.isRaidBot, true);
@@ -233,13 +233,13 @@ Deno.test("raid mixed wave fields bosses normals and minis without collisions", 
     roster.length,
   );
   for (const boss of roster.filter((player) => player.name.startsWith("boss"))) {
-    assertEquals(boss.health, 200);
-    assertEquals(boss.maxHealth, 200);
+    assertEquals(boss.health, 150);
+    assertEquals(boss.maxHealth, 150);
     assertEquals(boss.moveSpeedScale, 0.65);
   }
   for (const mini of roster.filter((player) => player.name.startsWith("mini"))) {
-    assertEquals(mini.health, 20);
-    assertEquals(mini.maxHealth, 20);
+    assertEquals(mini.health, 15);
+    assertEquals(mini.maxHealth, 15);
     assertEquals(mini.moveSpeedScale, 1.3);
   }
   bots.tickHousekeeping(RAID_BOT_SPAWN_INTERVAL_TICKS * 2, collision);

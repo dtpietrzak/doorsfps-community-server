@@ -689,7 +689,7 @@ const checkpointPlayerSchema: Schema = {
     slideDirX: Z,
     slideDirZ: Z,
     slideForceCrouch: F,
-    prevInputCrouch: F,
+    crouchHeldTicks: Z,
     lastLandedAtTick: NIL,
     poseHistory: arr(checkpointPoseSchema, true),
     health: num(100),

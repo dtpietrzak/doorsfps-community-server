@@ -18,7 +18,9 @@
  * 1: initial ruleset (spawn protection 1000 ms).
  * 2: spawn protection 500 ms.
  * 3: math pass, ulp-level sim changes.
+ * 4: tap crouch slides on release, a held crouch never slides
+ *    (`crouchHeldTicks` replaces the rising-edge `prevInputCrouch`).
  */
-export const SIMULATION_VERSION = 3 as const;
+export const SIMULATION_VERSION = 4 as const;
 
 export type SimulationVersion = typeof SIMULATION_VERSION;

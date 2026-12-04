@@ -94,20 +94,22 @@ Deno.test("Quick stalls slide and jump stamina costs", () => {
   const startTick = 5;
   assertEquals(p.tryActivateAbility("quick", startTick), true);
 
-  // Slide start (rising crouch + forward)
-  p.queueInput({
-    sequence: 1,
-    forward: true,
-    backward: false,
-    left: false,
-    right: false,
-    jump: false,
-    sprint: false,
-    crouch: true,
-    yaw: Math.PI,
-    pitch: 0,
-  });
-  p.update(col, startTick);
+  // Slide start (crouch tap + forward): press, then the release slides.
+  for (const [i, crouch] of [true, false].entries()) {
+    p.queueInput({
+      sequence: 1 + i,
+      forward: true,
+      backward: false,
+      left: false,
+      right: false,
+      jump: false,
+      sprint: false,
+      crouch,
+      yaw: Math.PI,
+      pitch: 0,
+    });
+    p.update(col, startTick + i);
+  }
   assertEquals(p.isSliding(), true);
   assertAlmostEquals(p.sprintStamina, SPRINT_DURATION_S, 1e-4);
 
@@ -117,7 +119,7 @@ Deno.test("Quick stalls slide and jump stamina costs", () => {
   p.onGround = true;
   p.y = 1.7;
   p.queueInput({
-    sequence: 2,
+    sequence: 3,
     forward: false,
     backward: false,
     left: false,

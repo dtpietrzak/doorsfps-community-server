@@ -126,7 +126,7 @@ export function runNavigateStep(
               prior.combat.lookYaw,
               prior.combat.lookPitch,
               false,
-              true,
+              prior.duck.crouch,
               false,
               {
                 forward: keys.forward,
@@ -142,11 +142,16 @@ export function runNavigateStep(
           return { out: ready };
         }
         const ready: ReadyAction = {
-          input: duckInput(prior.duck.faceYaw, pathPitch, {
-            forward: prior.duck.forward,
-            left: prior.duck.left,
-            right: prior.duck.right,
-          }),
+          input: duckInput(
+            prior.duck.faceYaw,
+            pathPitch,
+            {
+              forward: prior.duck.forward,
+              left: prior.duck.left,
+              right: prior.duck.right,
+            },
+            prior.duck.crouch,
+          ),
           weapon,
           reload,
         };

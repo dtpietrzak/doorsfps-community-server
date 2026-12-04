@@ -708,3 +708,42 @@ Deno.test("Crossroads: under float cross exits without releasing crouch early", 
   assertEquals(releasedWhileUnder, false);
   assertEquals(isUnderFloatSlab(col, x, z), false);
 });
+
+Deno.test("stepFloatWallDuck: with slide stamina it taps crouch, then holds", () => {
+  const col = new MapCollision(floatWallMap());
+  const think = (z: number, state: FloatWallDuckState, sprintStamina = FULL) =>
+    stepFloatWallDuck({
+      x: 0,
+      z,
+      desiredYaw: Math.PI,
+      sprintStamina,
+      vaultActive: false,
+      collision: col,
+      simDelta: 3,
+      state,
+    });
+  const merge = (state: FloatWallDuckState, patch: FloatWallDuckState) => {
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === undefined) delete (state as Record<string, unknown>)[k];
+      else (state as Record<string, unknown>)[k] = v;
+    }
+  };
+  // Approach from outside the slab's footprint (under it, crouch is forced).
+  // Commit think presses, the next lets go (the sim slides), then it holds.
+  const state: FloatWallDuckState = {};
+  const press = think(-1.5, state);
+  assertEquals([press.active, press.crouch], [true, true]);
+  merge(state, press.statePatch);
+  const release = think(-1.4, state);
+  assertEquals([release.active, release.crouch], [true, false]);
+  merge(state, release.statePatch);
+  const hold = think(-1.3, state);
+  assertEquals([hold.active, hold.crouch], [true, true]);
+
+  // No slide stamina: nothing to tap for, so it holds from the start.
+  const tired: FloatWallDuckState = {};
+  const start = think(-0.9, tired, 0);
+  assertEquals([start.active, start.crouch], [true, true]);
+  merge(tired, start.statePatch);
+  assertEquals(think(-0.85, tired, 0).crouch, true);
+});

@@ -206,15 +206,20 @@ export type ZombotsSimRules = {
 };
 
 /**
- * Raid bots (wave / boss characters) deal 10–20% of rolled damage — the only
+ * Raid bots (wave / boss characters) deal 7.5–15% of rolled damage — the only
  * sim rule keyed on a bot role (the keys-only note). Arena bots are
  * plain players: full damage, no extra draw.
  */
+export const RAID_BOT_DAMAGE_MIN_SCALE = 0.075;
+export const RAID_BOT_DAMAGE_SCALE_SPREAD = 0.075;
 function scaleRaidBotDamage(damage: number, rawSample: number): number {
   const sample = Number.isFinite(rawSample)
     ? Math.max(0, Math.min(1, rawSample))
     : 0.5;
-  return Math.round(damage * (0.1 + sample * 0.1));
+  return Math.round(
+    damage *
+      (RAID_BOT_DAMAGE_MIN_SCALE + sample * RAID_BOT_DAMAGE_SCALE_SPREAD),
+  );
 }
 
 export class PlayerManager {

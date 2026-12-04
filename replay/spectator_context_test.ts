@@ -260,7 +260,7 @@ function playerRow(
     slideDirX: 0,
     slideDirZ: 0,
     slideForceCrouch: false,
-    prevInputCrouch: false,
+    crouchHeldTicks: 0,
     lastLandedAtTick: null,
     poseHistory: [],
     health: 100,

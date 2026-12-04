@@ -171,6 +171,11 @@ export type WireSnapshotPlayer = {
   pumping?: boolean;
   switching?: boolean;
   sprintStamina?: number;
+  /**
+   * Crouch input hold count (sim `crouchHeldTicks`: tap = slide, hold =
+   * crouch). Rides the PF_STAMINA section as one byte (flag word is full).
+   */
+  crouchHeldTicks?: number;
   abilities?: AbilityEntry[];
   abilitySpent?: string[];
   abilityLockEndsAtTick?: number;
@@ -342,7 +347,10 @@ function writePlayer(w: ByteWriter, p: WireSnapshotPlayer): void {
     w.u8(p.ammoInMag ?? 0);
     w.u8(p.spareClips ?? 0);
   }
-  if (flags & PF_STAMINA) w.i16(toCenti(p.sprintStamina ?? 0));
+  if (flags & PF_STAMINA) {
+    w.i16(toCenti(p.sprintStamina ?? 0));
+    w.u8(Math.max(0, Math.min(255, Math.trunc(p.crouchHeldTicks ?? 0))));
+  }
   if (flags & PF_ABILITIES) {
     const abs = p.abilities ?? [];
     w.u8(Math.min(255, abs.length));
@@ -481,7 +489,10 @@ function readPlayer(r: ByteReader): WireSnapshotPlayer {
     p.ammoInMag = r.u8();
     p.spareClips = r.u8();
   }
-  if (flags & PF_STAMINA) p.sprintStamina = fromCenti(r.i16());
+  if (flags & PF_STAMINA) {
+    p.sprintStamina = fromCenti(r.i16());
+    p.crouchHeldTicks = r.u8();
+  }
   if (flags & PF_ABILITIES) {
     const n = r.u8();
     const abs: AbilityEntry[] = [];

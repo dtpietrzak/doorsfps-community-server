@@ -103,8 +103,8 @@ export const FLOAT_WALL_DUCK_MIN_PROGRESS = 0.15;
 export const FLOAT_WALL_DUCK_ABORT_COOLDOWN_TICKS = msToTicks(700);
 
 /**
- * Commit / force-exit / max timers above assume the crouch press starts a
- * slide (sprint-speed burst). Without slide stamina the sim crouch-walks at
+ * Commit / force-exit / max timers above assume the duck starts with a
+ * crouch tap that slides (sprint-speed burst; see stepFloatWallDuck). Without slide stamina the sim crouch-walks at
  * half walk speed, so the same slab takes a few times longer to cross.
  */
 export const FLOAT_WALL_DUCK_CRAWL_TIME_SCALE = 2.5;
@@ -482,6 +482,7 @@ function emitOption(
   optionIndex: number,
   ticksLeft: number,
   extra?: Partial<FloatWallDuckState>,
+  crouch = true,
 ): FloatWallDuckResult {
   const opt = FLOAT_WALL_DUCK_OPTIONS[
     clamp(optionIndex, 0, FLOAT_WALL_DUCK_OPTIONS.length - 1)
@@ -492,7 +493,7 @@ function emitOption(
     forward: opt.keys.forward,
     left: opt.keys.left,
     right: opt.keys.right,
-    crouch: true,
+    crouch,
     statePatch: {
       ...extra,
       floatWallDuckTicksLeft: ticksLeft,
@@ -710,12 +711,17 @@ export function stepFloatWallDuck(input: {
       }
     }
 
+    // The sim slides on a crouch *tap* (released inside CROUCH_HOLD_TICKS);
+    // a held crouch only crouches. With slide stamina the commit think
+    // pressed crouch, so this next think lets go (the slide starts), then
+    // the hold keeps the bot ducked through and past the burst.
+    const tapRelease = timeScale === 1 && elapsed <= simDelta;
     return emitOption(storedFace, storedOpt, refresh, {
       floatWallDuckStartX: state.floatWallDuckStartX,
       floatWallDuckStartZ: state.floatWallDuckStartZ,
       floatWallDuckElapsed: elapsed,
       floatWallDuckCooldownUntilTick: state.floatWallDuckCooldownUntilTick,
-    });
+    }, !tapRelease);
   }
 
   // --- dormant: maybe trigger ---

@@ -4,7 +4,7 @@
  */
 
 /** Bump when a packet layout is incompatible. Replay files record the sim version separately. */
-export const GAME_PROTO = 4;
+export const GAME_PROTO = 5;
 
 /**
  * Single Socket.IO event that carries encoded gameplay payloads.

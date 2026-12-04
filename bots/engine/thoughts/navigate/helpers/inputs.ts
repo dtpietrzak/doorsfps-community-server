@@ -64,6 +64,7 @@ export function duckInput(
     left: boolean;
     right: boolean;
   },
+  crouch = true,
 ): PlayerInput {
   return {
     sequence: 0,
@@ -74,7 +75,7 @@ export function duckInput(
     jump: false,
     // Crouch under — no sprint while ducked.
     sprint: false,
-    crouch: true,
+    crouch,
     yaw: faceYaw,
     pitch,
   };

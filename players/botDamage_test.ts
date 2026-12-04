@@ -96,12 +96,12 @@ Deno.test("non-raid bot inside a raid match is not scaled", () => {
   assertEquals(shootHead("arenaBot", 0.5, true), full(PISTOL.headDamage));
 });
 
-Deno.test("raid bot damage ranges from a tenth to a fifth of the rolled damage", () => {
+Deno.test("raid bot damage ranges from 7.5% to 15% of the rolled damage", () => {
   const normalDamage = PISTOL.headDamage;
-  assertEquals(shootHead("raidBot", 0), full(Math.round(normalDamage * 0.1)));
+  assertEquals(shootHead("raidBot", 0), full(Math.round(normalDamage * 0.075)));
   assertEquals(
     shootHead("raidBot", 0.5),
-    full(Math.round(normalDamage * 0.15)),
+    full(Math.round(normalDamage * 0.1125)),
   );
-  assertEquals(shootHead("raidBot", 1), full(Math.round(normalDamage * 0.2)));
+  assertEquals(shootHead("raidBot", 1), full(Math.round(normalDamage * 0.15)));
 });

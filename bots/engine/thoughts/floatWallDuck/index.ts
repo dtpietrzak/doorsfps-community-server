@@ -124,6 +124,7 @@ export function runFloatWallDuckStep(
           forward: Boolean(result.forward),
           left: Boolean(result.left),
           right: Boolean(result.right),
+          crouch: result.crouch !== false,
         },
       };
       return {

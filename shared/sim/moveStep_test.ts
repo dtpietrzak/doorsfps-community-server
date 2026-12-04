@@ -15,6 +15,7 @@ import {
   WALK_SPEED,
 } from "./game.ts";
 import {
+  CROUCH_HOLD_TICKS,
   createMoveState,
   MOVE_CROUCH_EYE,
   MOVE_JUMP_VELOCITY,
@@ -86,6 +87,19 @@ function run(
   return stepMoveTicks(state, input, col, { dt: DT, ticks });
 }
 
+/**
+ * Tap crouch: one tick down, then let go. The sim slides on that release
+ * tick (a held crouch only crouches).
+ */
+function tapCrouch(
+  state: MoveState,
+  input: MoveInput,
+  col: MoveCollision = NO_COLLISION,
+): MoveState {
+  const down = run(state, { ...input, crouch: true }, 1, col);
+  return run(down, { ...input, crouch: false }, 1, col);
+}
+
 function runInputSequence(
   initial: MoveState,
   inputs: readonly (MoveInput | null)[],
@@ -133,8 +147,8 @@ Deno.test("sprint stamina gate: empty bar walks, not sprints", () => {
 
 Deno.test("crouch eye height keeps feet fixed", () => {
   let s = createMoveState({ y: MOVE_STAND_EYE, crouch: false });
-  // One tick crouch on ground
-  s = run(s, fwd(0, { crouch: true, forward: false }), 1);
+  // Hold crouch on ground until it counts as a crouch, not a tap.
+  s = run(s, fwd(0, { crouch: true, forward: false }), CROUCH_HOLD_TICKS);
   assertEquals(s.crouch, true);
   assertAlmostEquals(s.y, MOVE_CROUCH_EYE, 1e-6);
   // Feet stay on the floor: stand/crouch eye minus stance height is 0.
@@ -164,7 +178,7 @@ Deno.test("grounded crouch at standing eye snaps instead of falling", () => {
     y: MOVE_STAND_EYE,
     crouch: true,
     onGround: true,
-    prevInputCrouch: true,
+    crouchHeldTicks: CROUCH_HOLD_TICKS,
   });
   s = run(s, fwd(0, { crouch: true, forward: false }), 1);
   assertEquals(s.crouch, true);
@@ -175,10 +189,12 @@ Deno.test("grounded crouch at standing eye snaps instead of falling", () => {
 Deno.test("held crouch stays down across a dropped input after slide", () => {
   let s = createMoveState({
     sprintStamina: SPRINT_DURATION_S,
-    prevInputCrouch: false,
+    crouchHeldTicks: 0,
   });
-  s = run(s, fwd(Math.PI, { crouch: true }), 1);
+  s = tapCrouch(s, fwd(Math.PI));
   assertEquals(s.slideRemaining > 0, true);
+  // Press again and hold through the slide.
+  s = run(s, fwd(Math.PI, { crouch: true }), CROUCH_HOLD_TICKS);
   const slideTicks = Math.ceil(SLIDE_DURATION_S / DT) + 2;
   s = run(s, null, slideTicks);
   assertEquals(s.slideRemaining <= 0, true);
@@ -193,10 +209,10 @@ Deno.test("held crouch stays down across a dropped input after slide", () => {
 Deno.test("slide start costs stamina and lasts SLIDE_DURATION_S", () => {
   let s = createMoveState({
     sprintStamina: SPRINT_DURATION_S,
-    prevInputCrouch: false,
+    crouchHeldTicks: 0,
   });
-  // Rising crouch + forward
-  s = run(s, fwd(Math.PI, { crouch: true }), 1);
+  // Crouch tap + forward
+  s = tapCrouch(s, fwd(Math.PI));
   assertEquals(s.slideRemaining > 0, true);
   assertAlmostEquals(
     s.sprintStamina,
@@ -217,17 +233,15 @@ Deno.test("slide starts from pure left / pure right strafe", () => {
   for (const side of ["left", "right"] as const) {
     let s = createMoveState({
       sprintStamina: SPRINT_DURATION_S,
-      prevInputCrouch: false,
+      crouchHeldTicks: 0,
     });
-    s = run(
+    s = tapCrouch(
       s,
       fwd(0, {
         forward: false,
         left: side === "left",
         right: side === "right",
-        crouch: true,
       }),
-      1,
     );
     assertEquals(s.slideRemaining > 0, true, `${side} should start slide`);
     const expectX = side === "left" ? -1 : 1;
@@ -240,9 +254,9 @@ Deno.test("slide starts on forward-strafe diagonals", () => {
   // yaw=0: forward = −Z, left = −X → diagonal (−1/√2, −1/√2)
   let s = createMoveState({
     sprintStamina: SPRINT_DURATION_S,
-    prevInputCrouch: false,
+    crouchHeldTicks: 0,
   });
-  s = run(s, fwd(0, { left: true, crouch: true }), 1);
+  s = tapCrouch(s, fwd(0, { left: true }));
   assertEquals(s.slideRemaining > 0, true);
   const inv = 1 / Math.SQRT2;
   assertAlmostEquals(s.slideDirX, -inv, 1e-6);
@@ -250,9 +264,9 @@ Deno.test("slide starts on forward-strafe diagonals", () => {
 
   s = createMoveState({
     sprintStamina: SPRINT_DURATION_S,
-    prevInputCrouch: false,
+    crouchHeldTicks: 0,
   });
-  s = run(s, fwd(0, { right: true, crouch: true }), 1);
+  s = tapCrouch(s, fwd(0, { right: true }));
   assertEquals(s.slideRemaining > 0, true);
   assertAlmostEquals(s.slideDirX, inv, 1e-6);
   assertAlmostEquals(s.slideDirZ, -inv, 1e-6);
@@ -261,26 +275,26 @@ Deno.test("slide starts on forward-strafe diagonals", () => {
 Deno.test("slide does not start from pure back or crouch-only", () => {
   let s = createMoveState({
     sprintStamina: SPRINT_DURATION_S,
-    prevInputCrouch: false,
+    crouchHeldTicks: 0,
   });
-  s = run(s, fwd(0, { forward: false, backward: true, crouch: true }), 1);
+  s = tapCrouch(s, fwd(0, { forward: false, backward: true }));
   assertEquals(s.slideRemaining <= 0, true);
 
   s = createMoveState({
     sprintStamina: SPRINT_DURATION_S,
-    prevInputCrouch: false,
+    crouchHeldTicks: 0,
   });
-  s = run(s, fwd(0, { forward: false, crouch: true }), 1);
+  s = tapCrouch(s, fwd(0, { forward: false }));
   assertEquals(s.slideRemaining <= 0, true);
 });
 
 Deno.test("slide end stands when crouch released and headroom allows", () => {
   let s = createMoveState({
     sprintStamina: SPRINT_DURATION_S,
-    prevInputCrouch: false,
+    crouchHeldTicks: 0,
   });
   // Start slide
-  s = run(s, fwd(Math.PI, { crouch: true }), 1);
+  s = tapCrouch(s, fwd(Math.PI));
   assertEquals(s.slideRemaining > 0, true);
   // Release crouch while sliding — should finish slide then stand
   const slideTicks = Math.ceil(SLIDE_DURATION_S / DT) + 2;
@@ -336,11 +350,12 @@ Deno.test("stallStaminaSpend: sprint drain is skipped", () => {
 Deno.test("stallStaminaSpend: slide starts without paying cost", () => {
   let s = createMoveState({
     sprintStamina: SPRINT_DURATION_S,
-    prevInputCrouch: false,
+    crouchHeldTicks: 0,
   });
+  s = run(s, fwd(Math.PI, { crouch: true }), 1);
   s = stepMoveTicks(
     s,
-    fwd(Math.PI, { crouch: true }),
+    fwd(Math.PI),
     NO_COLLISION,
     { dt: DT, ticks: 1, stallStaminaSpend: true },
   );
@@ -365,11 +380,12 @@ Deno.test("stallStaminaSpend: slide gate still requires stamina threshold", () =
   const startStamina = Math.max(0, cost - 0.01);
   let s = createMoveState({
     sprintStamina: startStamina,
-    prevInputCrouch: false,
+    crouchHeldTicks: 0,
   });
+  s = run(s, fwd(Math.PI, { crouch: true }), 1);
   s = stepMoveTicks(
     s,
-    fwd(Math.PI, { crouch: true }),
+    fwd(Math.PI),
     NO_COLLISION,
     { dt: DT, ticks: 1, stallStaminaSpend: true },
   );
@@ -634,9 +650,9 @@ Deno.test("melee lunge denied while airborne", () => {
 Deno.test("melee lunge denied while already bursting", () => {
   let s = createMoveState({
     sprintStamina: SPRINT_DURATION_S,
-    prevInputCrouch: false,
+    crouchHeldTicks: 0,
   });
-  s = run(s, fwd(Math.PI, { crouch: true }), 1);
+  s = tapCrouch(s, fwd(Math.PI));
   assertEquals(s.slideRemaining > 0, true);
   assertEquals(s.slideForceCrouch, true);
   const staminaAfterSlide = s.sprintStamina;
@@ -668,11 +684,12 @@ Deno.test("stallStaminaSpend: melee lunge starts without paying cost", () => {
 Deno.test("crouch-slide still forces crouch via slideForceCrouch", () => {
   let s = createMoveState({
     sprintStamina: SPRINT_DURATION_S,
-    prevInputCrouch: false,
+    crouchHeldTicks: 0,
   });
+  s = run(s, fwd(Math.PI, { crouch: true }), 1);
   const { state, slideStarted } = stepMove(
     s,
-    fwd(Math.PI, { crouch: true }),
+    fwd(Math.PI),
     NO_COLLISION,
     { dt: DT },
   );
@@ -680,4 +697,145 @@ Deno.test("crouch-slide still forces crouch via slideForceCrouch", () => {
   assertEquals(slideStarted, true);
   assertEquals(s.slideForceCrouch, true);
   assertEquals(s.crouch, true);
+});
+
+// ── Hybrid crouch / slide: sprint+press = slide, walk+tap = crouch→slide, walk+hold = crouch ──
+
+Deno.test("non-sprint crouch starts immediately at 0 ms and transitions to slide on tap release", () => {
+  let s = createMoveState({ sprintStamina: SPRINT_DURATION_S });
+  s = run(s, fwd(Math.PI, { crouch: true }), CROUCH_HOLD_TICKS - 1);
+  // Crouched right away, nothing spent, no slide yet until release.
+  assertEquals(s.crouch, true);
+  assertEquals(s.slideRemaining, 0);
+  assertEquals(s.crouchHeldTicks, CROUCH_HOLD_TICKS - 1);
+  const { state, slideStarted } = stepMove(
+    s,
+    fwd(Math.PI),
+    NO_COLLISION,
+    { dt: DT },
+  );
+  assertEquals(slideStarted, true);
+  assertEquals(state.crouch, true);
+  assertEquals(state.crouchHeldTicks, 0);
+});
+
+Deno.test("non-sprint held crouch crouches immediately without sliding or spending stamina", () => {
+  let s = createMoveState({ sprintStamina: SPRINT_DURATION_S });
+  s = run(s, fwd(Math.PI, { crouch: true }), 1);
+  assertEquals(s.crouch, true);
+  assertEquals(s.slideRemaining, 0);
+  s = run(s, fwd(Math.PI, { crouch: true }), CROUCH_HOLD_TICKS + 20);
+  assertEquals(s.crouch, true);
+  assertEquals(s.crouchHeldTicks, CROUCH_HOLD_TICKS);
+  assertEquals(s.slideRemaining, 0);
+  assertAlmostEquals(s.sprintStamina, SPRINT_DURATION_S, 1e-6);
+  // Letting go of a decided hold just stands up.
+  const { state, slideStarted } = stepMove(
+    s,
+    fwd(Math.PI),
+    NO_COLLISION,
+    { dt: DT },
+  );
+  assertEquals(slideStarted, false);
+  assertEquals(state.crouch, false);
+});
+
+Deno.test("sprint + crouch press slides immediately on button down and does not re-slide on release", () => {
+  const s = createMoveState({ sprintStamina: SPRINT_DURATION_S });
+  const first = stepMove(
+    s,
+    fwd(Math.PI, { sprint: true, crouch: true }),
+    NO_COLLISION,
+    { dt: DT },
+  );
+  assertEquals(first.slideStarted, true);
+  assertEquals(first.state.crouch, true);
+  assertEquals(first.state.crouchHeldTicks, CROUCH_HOLD_TICKS);
+  // Releasing crouch mid-slide must not trigger another slide.
+  const released = stepMove(
+    first.state,
+    fwd(Math.PI, { sprint: true }),
+    NO_COLLISION,
+    { dt: DT },
+  );
+  assertEquals(released.slideStarted, false);
+  assertEquals(released.state.slideRemaining > 0, true);
+});
+
+Deno.test("airborne crouch is immediate and never slides on landing", () => {
+  let s = createMoveState({ sprintStamina: SPRINT_DURATION_S });
+  s = run(s, fwd(Math.PI, { jump: true }), 1);
+  assertEquals(s.onGround, false);
+  s = run(s, fwd(Math.PI, { crouch: true }), 1);
+  assertEquals(s.crouch, true);
+  assertEquals(s.crouchHeldTicks, CROUCH_HOLD_TICKS);
+  for (let i = 0; i < 200 && !s.onGround; i++) {
+    s = run(s, fwd(Math.PI, { crouch: true }), 1);
+  }
+  assertEquals(s.onGround, true);
+  s = run(s, fwd(Math.PI), 1);
+  assertEquals(s.slideRemaining, 0);
+});
+
+Deno.test("a dropped tick mid-press neither releases nor adds hold time", () => {
+  let s = createMoveState({ sprintStamina: SPRINT_DURATION_S });
+  s = run(s, fwd(Math.PI, { crouch: true }), 2);
+  s = run(s, null, 3);
+  assertEquals(s.slideRemaining, 0);
+  assertEquals(s.crouchHeldTicks, 2);
+  // Release after the gap is still a tap.
+  s = run(s, fwd(Math.PI), 1);
+  assertEquals(s.slideRemaining > 0, true);
+});
+
+Deno.test("holding crouch near the end of a slide stays crouched without standing up", () => {
+  let s = createMoveState({ sprintStamina: SPRINT_DURATION_S });
+  s = tapCrouch(s, fwd(Math.PI));
+  assertEquals(s.slideRemaining > 0, true);
+  assertEquals(s.crouch, true);
+  // Step until 2 ticks of slide remain, then press and hold crouch.
+  while (s.slideRemaining > 2.5 * DT) {
+    s = run(s, fwd(Math.PI), 1);
+  }
+  let poppedUp = false;
+  for (let i = 0; i < 6; i++) {
+    s = run(s, fwd(Math.PI, { crouch: true }), 1);
+    if (!s.crouch) poppedUp = true;
+  }
+  assertEquals(s.slideRemaining, 0);
+  assertEquals(poppedUp, false);
+  assertEquals(s.crouch, true);
+  assertEquals(s.crouchHeldTicks, CROUCH_HOLD_TICKS);
+  // Releasing later stands up without triggering a second slide.
+  const { state, slideStarted } = stepMove(
+    s,
+    fwd(Math.PI),
+    NO_COLLISION,
+    { dt: DT },
+  );
+  assertEquals(slideStarted, false);
+  assertEquals(state.crouch, false);
+});
+
+Deno.test("holdCrouchTimer freezes tap countdown on repeated starvation ticks", () => {
+  let s = createMoveState({ sprintStamina: SPRINT_DURATION_S });
+  s = run(s, fwd(Math.PI, { crouch: true }), CROUCH_HOLD_TICKS - 2);
+  // Repeated starvation ticks with crouch still true must not promote to hold.
+  for (let i = 0; i < 6; i++) {
+    s = stepMove(s, fwd(Math.PI, { crouch: true }), NO_COLLISION, {
+      dt: DT,
+      holdCrouchTimer: true,
+    }).state;
+  }
+  assertEquals(s.crouch, true);
+  assertEquals(s.crouchHeldTicks, CROUCH_HOLD_TICKS - 2);
+  // When the real release arrives, it still triggers the tap-slide.
+  const { state, slideStarted } = stepMove(
+    s,
+    fwd(Math.PI),
+    NO_COLLISION,
+    { dt: DT },
+  );
+  assertEquals(slideStarted, true);
+  assertEquals(state.crouch, true);
 });

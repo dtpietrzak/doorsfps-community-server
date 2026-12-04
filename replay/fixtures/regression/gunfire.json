@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "tick": 31,
   "runtimeMatchId": "regression-gunfire",
   "map": {
@@ -53,7 +53,7 @@
       "slideDirX": 0,
       "slideDirZ": 0,
       "slideForceCrouch": false,
-      "prevInputCrouch": false,
+      "crouchHeldTicks": 0,
       "lastLandedAtTick": null,
       "poseHistory": [
         {
@@ -609,7 +609,7 @@
       "weaponLoadouts": [
         {
           "weaponId": 0,
-          "ammoInMag": 6,
+          "ammoInMag": 11,
           "spareClips": 2
         },
         {
@@ -619,7 +619,7 @@
         },
         {
           "weaponId": 2,
-          "ammoInMag": 5,
+          "ammoInMag": 7,
           "spareClips": 10,
           "chambered": true
         }
@@ -693,7 +693,7 @@
       "slideDirX": 0,
       "slideDirZ": 0,
       "slideForceCrouch": false,
-      "prevInputCrouch": false,
+      "crouchHeldTicks": 0,
       "lastLandedAtTick": null,
       "poseHistory": [
         {
@@ -1237,7 +1237,7 @@
           "landingAmount": 0
         }
       ],
-      "health": 50,
+      "health": 75,
       "maxHealth": 100,
       "alive": true,
       "spawnedAtTick": 0,
@@ -1249,7 +1249,7 @@
       "weaponLoadouts": [
         {
           "weaponId": 0,
-          "ammoInMag": 7,
+          "ammoInMag": 12,
           "spareClips": 2
         },
         {
@@ -1259,7 +1259,7 @@
         },
         {
           "weaponId": 2,
-          "ammoInMag": 5,
+          "ammoInMag": 7,
           "spareClips": 10,
           "chambered": true
         }

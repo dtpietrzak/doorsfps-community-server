@@ -389,7 +389,7 @@ function comparePlayer(
     "slideDirX",
     "slideDirZ",
     "slideForceCrouch",
-    "prevInputCrouch",
+    "crouchHeldTicks",
     "lastLandedAtTick",
     "health",
     "maxHealth",

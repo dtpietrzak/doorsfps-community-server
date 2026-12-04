@@ -5,6 +5,7 @@
  *   deno test -A replay/checkpoint_loading_test.ts
  */
 
+import { CROUCH_HOLD_TICKS } from "../shared/sim/moveStep.ts";
 import {
   assertEquals,
   assertNotEquals,
@@ -526,7 +527,7 @@ Deno.test("9.3 round-trip: crouch held across the checkpoint does not re-trigger
   }
   assertEquals(a.isSliding(), false);
   const cp = captureAt(live, T);
-  assertEquals(cp.players[0]!.prevInputCrouch, true);
+  assertEquals(cp.players[0]!.crouchHeldTicks, CROUCH_HOLD_TICKS);
   const anchor = anchorFor(live);
 
   a.queueInput(crouchWalk(T + 1));

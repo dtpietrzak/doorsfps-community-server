@@ -7,6 +7,7 @@
 
 import { assertEquals, assertThrows } from "@std/assert";
 import { WEAPON_RIFLE } from "../protocol/network.ts";
+import { PISTOL } from "../shared/sim/weapons.ts";
 import type { AuthoritativeCheckpoint } from "./authoritativeCheckpoint.ts";
 
 type Mutable<T> = {
@@ -63,7 +64,7 @@ function assertCovers(
     assertEquals(player(checkpoint, "h2").health < 100, true);
     const pistol = h1.weaponLoadouts.find((slot) => slot.weaponId === 0);
     if (!pistol) throw new Error("missing pistol");
-    assertEquals(pistol.ammoInMag < 7, true);
+    assertEquals(pistol.ammoInMag < PISTOL.magSize, true);
     return;
   }
   if (id === "melee") {

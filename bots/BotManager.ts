@@ -34,6 +34,7 @@ import {
   BODY_PART_LABELS,
   HEAD_PART_LABELS,
   LEG_PART_LABELS,
+  MAX_HEALTH,
   type PlayerEquipment,
   SHOULDER_PART_LABELS,
 } from "../shared/sim/game.ts";
@@ -519,6 +520,12 @@ export type RaidMiniModifiers = {
   modelScale: number;
   moveSpeedScale: number;
 };
+
+/**
+ * Every raid bot (wave, mini, boss) spawns with this share of its listed max
+ * health: 100 → 75, minis 20 → 15, bosses 200 → 150.
+ */
+export const RAID_BOT_HEALTH_SCALE = 0.75;
 
 /** Raid reinforcements arrive in pairs instead of materializing all at once. */
 export const RAID_BOTS_PER_SPAWN = 2;
@@ -1760,7 +1767,12 @@ export class BotManager {
       equipment: defaultPlayerEquipment(),
       ownedAbilities: [],
       skillLoadout: emptySkillLoadout(),
-      maxHealth: modifiers?.maxHealth,
+      maxHealth: Math.max(
+        1,
+        Math.round(
+          (modifiers?.maxHealth ?? MAX_HEALTH) * RAID_BOT_HEALTH_SCALE,
+        ),
+      ),
       modelScale: modifiers?.modelScale,
       moveSpeedScale: modifiers?.moveSpeedScale,
     });

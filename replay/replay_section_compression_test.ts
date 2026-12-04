@@ -139,7 +139,7 @@ function player(over: Partial<CheckpointPlayerState> = {}): CheckpointPlayerStat
     slideDirX: 0,
     slideDirZ: 0,
     slideForceCrouch: false,
-    prevInputCrouch: false,
+    crouchHeldTicks: 0,
     lastLandedAtTick: null,
     poseHistory: [pose(0, 0), pose(4, 2)],
     health: 100,

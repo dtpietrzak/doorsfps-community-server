@@ -313,7 +313,7 @@ Deno.test("7.5/9.1 checkpoint: captureCheckpoint notifies sink with authoritativ
 
   const checkpoint = server.captureCheckpoint(5);
   assertExists(checkpoint);
-  assertEquals(checkpoint.schemaVersion, 1);
+  assertEquals(checkpoint.schemaVersion, 2);
   assertEquals(checkpoint.tick, 5);
   assertEquals(checkpoint.runtimeMatchId, i.runtimeMatchId);
   assertEquals(recorded.checkpoints.length, 1);

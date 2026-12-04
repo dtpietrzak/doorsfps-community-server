@@ -2,6 +2,7 @@ import { assertEquals } from "jsr:@std/assert@1";
 import { MapCollision } from "../world/MapCollision.ts";
 import type { DoorsMap } from "../world/map.ts";
 import { Player } from "./Player.ts";
+import { CROUCH_HOLD_TICKS } from "../shared/sim/moveStep.ts";
 
 function halfWallMap(): DoorsMap {
   return {
@@ -138,20 +139,27 @@ Deno.test("human crouch while moving does not slide at 0 stamina", () => {
   human.sprintStamina = 0;
   human.crouch = false;
 
-  human.queueInput({
-    sequence: 1,
-    forward: true,
-    backward: false,
-    left: false,
-    right: false,
-    jump: false,
-    sprint: false,
-    crouch: true,
-    yaw: 0,
-    pitch: 0,
-  });
-  human.update(col, 1);
-
+  const step = (tick: number, crouch: boolean) => {
+    human.queueInput({
+      sequence: tick,
+      forward: true,
+      backward: false,
+      left: false,
+      right: false,
+      jump: false,
+      sprint: false,
+      crouch,
+      yaw: 0,
+      pitch: 0,
+    });
+    human.update(col, tick);
+  };
+  // A tap is the slide input; with no energy it does nothing.
+  step(1, true);
+  step(2, false);
+  assertEquals(human.isSliding(), false);
+  // Held long enough, it's a plain crouch.
+  for (let tick = 3; tick < 3 + CROUCH_HOLD_TICKS; tick++) step(tick, true);
   assertEquals(human.isSliding(), false);
   assertEquals(human.crouch, true);
 });

@@ -311,7 +311,7 @@ Deno.test("9.2 stamp: every emitted checkpoint carries capture tick + current id
     for (const cp of captured) {
       assertEquals(cp.runtimeMatchId, id);
       assertEquals(typeof cp.tick, "number");
-      assertEquals(cp.schemaVersion, 1);
+      assertEquals(cp.schemaVersion, 2);
     }
     assertEquals(captured.map((c) => c.tick), [2, 3, 6]);
   } finally {

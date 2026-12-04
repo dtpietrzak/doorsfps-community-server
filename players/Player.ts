@@ -99,6 +99,7 @@ import {
   MOVE_GRAVITY,
   type MoveInput,
   type MoveState,
+  CROUCH_HOLD_TICKS,
   NO_COLLISION,
   stepMove,
 } from "../shared/sim/moveStep.ts";
@@ -257,7 +258,7 @@ export type SpawnPose = {
  * Mobility and pose: `x`, `y`, `z`, `yaw`, `pitch`, `velocityX`, `velocityY`,
  * `velocityZ`, `onGround`, `lastLandedAtTick`, `crouch`, `sprintStamina`,
  * `slideRemaining`, `slideDirX`, `slideDirZ`, `slideForceCrouch`,
- * `prevInputCrouch`, `moveSpeedScale`, and `connectionIssue`.
+ * `crouchHeldTicks`, `moveSpeedScale`, and `connectionIssue`.
  *
  * Damage and lifecycle: `maxHealth`, `health`, `alive`, `spawnedAtTick`,
  * `diedAtTick`, plus tick-based damage modifiers and invulnerability state
@@ -705,15 +706,15 @@ export class Player {
    * false = standing melee lunge.
    */
   public slideForceCrouch = false;
-  /** Previous tick crouch input — rising-edge detect for slide start. */
-  private prevInputCrouch = false;
+  /** Crouch input hold count — tap (slide) vs hold (crouch); see moveStep. */
+  private crouchHeldTicks = 0;
   /** Checkpoint capture: last ground landing tick (null = none). */
   public get lastLandedTick(): number | null {
     return this.lastLandedAtTick;
   }
-  /** Checkpoint capture: previous step's crouch key (rising-edge detect). */
-  public get previousInputCrouch(): boolean {
-    return this.prevInputCrouch;
+  /** Checkpoint capture / snapshot: crouch input hold count (tap vs hold). */
+  public get crouchHoldTicks(): number {
+    return this.crouchHeldTicks;
   }
 
   public maxHealth = MAX_HEALTH;
@@ -1049,6 +1050,8 @@ export class Player {
    * (with edges cleared) if empty.
    */
   private inputQueue: PlayerInput[] = [];
+  /** True once this player has sent bundled 60 Hz input frames. */
+  private usingBundledInput = false;
   /**
    * Tick-start snapshot of {@link latestInput} for the current/last `update`.
    * Mid-tick arrivals land in `latestInput` for the *next* tick only.
@@ -1411,7 +1414,7 @@ export class Player {
     this.sprintStamina = SPRINT_DURATION_S;
     this.clearSlide();
     this.windowCrawl = null;
-    this.prevInputCrouch = false;
+    this.crouchHeldTicks = 0;
     this.spawnedAtTick = tick;
     this.poseHistory.clear();
     this.recordPose(tick);
@@ -1575,6 +1578,8 @@ export class Player {
       sprintStamina: motion
         ? quantizeStamina(this.sprintStamina)
         : this.sprintStamina,
+      // Seeds client prediction's tap-vs-hold count (rides the stamina field).
+      crouchHeldTicks: this.crouchHeldTicks,
       connectionIssue: this.connectionIssue || undefined,
       afk: this.isAfk(nowMs) || undefined,
       afkKickIn: this.afkKickInSeconds(nowMs),
@@ -1745,6 +1750,7 @@ export class Player {
     // Phase 2 bundled 60 Hz 1-tick commands: enqueue unseen monotonic frames
     // into the bounded FIFO queue; server pops 1 per 60 Hz tick.
     if (Array.isArray(input.frames) && input.frames.length > 0) {
+      this.usingBundledInput = true;
       if (!this.alive) {
         const newest = input.frames[input.frames.length - 1]!;
         if (newest.sequence < this.lastSequence) return;
@@ -2215,7 +2221,8 @@ export class Player {
     this.crouch = pose.crouch;
     this.velocityY = 0;
     this.clearSlide();
-    this.prevInputCrouch = pose.crouch;
+    // A placed crouch is a decided hold, so it can't read as a tap later.
+    this.crouchHeldTicks = pose.crouch ? CROUCH_HOLD_TICKS : 0;
     // Grounded if eye height is at standing/crouch eye on flat ground.
     const groundEye = eyeHeightForCrouch(this.crouch);
     this.onGround = this.y <= groundEye + 0.05;
@@ -3085,7 +3092,7 @@ export class Player {
     // Stand up on death so corpse / death flop uses full height.
     this.clearSlide();
     this.windowCrawl = null;
-    this.prevInputCrouch = false;
+    this.crouchHeldTicks = 0;
     this.clearHitSlow();
     if (this.crouch) {
       this.y += STAND_EYE_HEIGHT - CROUCH_EYE_HEIGHT;
@@ -3164,7 +3171,7 @@ export class Player {
     this.slideDirX = state.slideDirX;
     this.slideDirZ = state.slideDirZ;
     this.slideForceCrouch = state.slideForceCrouch;
-    this.prevInputCrouch = state.prevInputCrouch === true;
+    this.crouchHeldTicks = state.crouchHeldTicks;
     this.lastLandedAtTick = state.lastLandedAtTick ?? null;
     this.poseHistory.clear();
     for (const s of state.poseHistory ?? []) {
@@ -3474,7 +3481,7 @@ export class Player {
       slideDirX: this.slideDirX,
       slideDirZ: this.slideDirZ,
       slideForceCrouch: this.slideForceCrouch,
-      prevInputCrouch: this.prevInputCrouch,
+      crouchHeldTicks: this.crouchHeldTicks,
     };
 
     // Tall zombot pace cycle: 0.85x walk → 2s burst at 2.5x → 0.75s full stop.
@@ -3551,6 +3558,7 @@ export class Player {
             tallPace *
             hitSlowMoveSpeedScale(this.activeHitSlowStacks(tick)),
           stallStaminaSpend,
+          holdCrouchTimer: this.usingBundledInput && !fromQueue,
         },
       );
       const after = moved.state;
@@ -3569,7 +3577,7 @@ export class Player {
       this.slideDirX = after.slideDirX;
       this.slideDirZ = after.slideDirZ;
       this.slideForceCrouch = after.slideForceCrouch;
-      this.prevInputCrouch = after.prevInputCrouch;
+      this.crouchHeldTicks = after.crouchHeldTicks;
     }
 
     // A1: track how long the current sequence has been integrated.

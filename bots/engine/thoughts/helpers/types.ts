@@ -34,6 +34,8 @@ export type DuckOverride = {
   forward: boolean;
   left: boolean;
   right: boolean;
+  /** False on the tap-release think that triggers a crouch-slide. */
+  crouch: boolean;
 };
 
 /** After halfWallVault: intent + optional jump vault. */

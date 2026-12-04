@@ -35,13 +35,14 @@ function rewrite(
 }
 
 Deno.test("17.2 stamp: the writer version is its own constant", async () => {
-  assertEquals(SIMULATION_VERSION, 3);
+  assertEquals(SIMULATION_VERSION, 4);
   assertEquals(
     REPLAY_SIMULATION_VERSIONS.find((row) => row.role === "current")?.version,
     SIMULATION_VERSION,
   );
   assertEquals(classifyReplaySimulationVersion(1), "previous");
   assertEquals(classifyReplaySimulationVersion(2), "previous");
+  assertEquals(classifyReplaySimulationVersion(3), "previous");
   assertEquals(replayFormatBumpOwner("simulation").stamp, "SIMULATION_VERSION");
   assertEquals(replayFormatBumpOwner("simulation").bumpsFormatVersion, false);
 
@@ -58,7 +59,7 @@ Deno.test("17.2 stamp: the writer version is its own constant", async () => {
     /GAME_PROTO|REPLAY_FORMAT_VERSION|buildSha|map\.version/.test(code),
     false,
   );
-  assertEquals(GAME_PROTO, 4);
+  assertEquals(GAME_PROTO, 5);
   assertNotEquals(SIMULATION_VERSION, GAME_PROTO as number);
   assertEquals(typeof REPLAY_FORMAT_VERSION, "number");
 });
