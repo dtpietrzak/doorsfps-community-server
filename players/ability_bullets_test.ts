@@ -1,5 +1,5 @@
 /**
- * PR3 Bullets — for 3s, shooting does not consume magazine ammo.
+ * PR3 Bullets — for up to 7s, shooting does not consume magazine ammo.
  * Run: deno test -A server/players/ability_bullets_test.ts
  */
 import { assertEquals } from "jsr:@std/assert@1";

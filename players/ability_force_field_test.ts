@@ -53,7 +53,7 @@ Deno.test("forceField activate sets window and isAbilityActive", () => {
   assertEquals(p.tryActivateAbility("forceField", tick + 1), false);
 });
 
-Deno.test("forceField tier I duration is 1s", () => {
+Deno.test("forceField tier I duration is 1.5s", () => {
   const p = makePlayer(["forceField"]);
   const tick = 0;
   assertEquals(p.tryActivateAbility("forceField", tick), true);
@@ -67,7 +67,7 @@ Deno.test("forceField tier I duration is 1s", () => {
   );
 });
 
-Deno.test("forceField tier II duration is 2s (max)", () => {
+Deno.test("forceField tier II duration is 3s (max)", () => {
   const p = makePlayer(["forceField", "forceField2"]);
   const tick = 0;
   assertEquals(p.tryActivateAbility("forceField", tick), true);

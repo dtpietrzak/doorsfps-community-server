@@ -136,7 +136,7 @@ Deno.test("tryActivateAbility oneShot sets window and isAbilityActive", () => {
   assertEquals(p.tryActivateAbility("oneShot", tick + 1), false);
 });
 
-Deno.test("oneShot tier durations: 2 / 2.5 / 3 s", () => {
+Deno.test("oneShot tier durations: 2 / 3 / 4 s", () => {
   assertEquals(
     durationI,
     timedSkillDurationTicks("oneShot", undefined, [

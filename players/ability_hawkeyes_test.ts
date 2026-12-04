@@ -1,5 +1,5 @@
 /**
- * PR5 Hawkeyes — perfect accuracy (0 aim cone) for 3s.
+ * PR5 Hawkeyes — perfect accuracy (0 aim cone) for up to 5s.
  * Run: deno test -A server/players/ability_hawkeyes_test.ts
  */
 import { assertAlmostEquals, assertEquals } from "jsr:@std/assert@1";
@@ -42,9 +42,9 @@ Deno.test("tryActivateAbility hawkeyes sets end tick and isAbilityActive", () =>
   assertEquals(p.tryActivateAbility("hawkeyes", tick + 1), false);
 });
 
-Deno.test("Hawkeyes duration is 3s wall-clock (TICK_HZ ticks)", () => {
-  // Product: 3.0s. At default 60 Hz → 180 ticks.
-  assertEquals(durationTicks, 180);
+Deno.test("Hawkeyes duration is 5s wall-clock (TICK_HZ ticks)", () => {
+  // Product: 5.0s. At default 60 Hz → 300 ticks.
+  assertEquals(durationTicks, 300);
 });
 
 Deno.test("dead player cannot activate Hawkeyes", () => {

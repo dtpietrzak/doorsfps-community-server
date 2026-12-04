@@ -198,8 +198,8 @@ Deno.test("PR-1 activation helpers: activatable / timed / instant / passive", ()
   assertEquals(isTimedSkill("forceField"), true);
   assertEquals(isInstantSkill("rewind"), true);
   assertEquals(isPassiveSkill("leech"), true);
-  assertEquals(timedSkillDurationSForOwned("forceField", null), 2);
-  assertEquals(timedSkillDurationSForOwned("forceField", ["forceField"]), 1);
+  assertEquals(timedSkillDurationSForOwned("forceField", null), 3);
+  assertEquals(timedSkillDurationSForOwned("forceField", ["forceField"]), 1.5);
   assertEquals(timedSkillDurationSForOwned("selfHeal", null), 0);
   assertEquals(instantSkillLockTicks(60), INSTANT_SKILL_LOCK_S * 60);
 });
@@ -916,14 +916,14 @@ Deno.test("forceField is medic invincibility I@18 / II@20", () => {
   const p1 = getSkillProduct("forceField");
   assertEquals(p1.label, "Force Field I");
   assertEquals(p1.minLevel, 18);
-  assertEquals(p1.value, 1);
-  assertEquals(p1.blurb, "Invincible for 1s.");
+  assertEquals(p1.value, 1.5);
+  assertEquals(p1.blurb, "Invincible for 1.5s.");
   const p2 = getSkillProduct("forceField2");
   assertEquals(p2.label, "Force Field II");
   assertEquals(p2.minLevel, 20);
-  assertEquals(p2.value, 2);
+  assertEquals(p2.value, 3);
   assertEquals(p2.requires, "forceField");
-  assertEquals(p2.blurb, "Invincible for 2s.");
+  assertEquals(p2.blurb, "Invincible for 3s.");
   assertEquals(
     canUnlockSkillProduct("forceField", 18, [
       "selfHeal",
@@ -966,12 +966,12 @@ Deno.test("oneShot is marksman timed kill window I@15 / II@17 / III@19", () => {
   const p2 = getSkillProduct("oneShot2");
   assertEquals(p2.label, "One-shot II");
   assertEquals(p2.minLevel, 17);
-  assertEquals(p2.value, 2.5);
+  assertEquals(p2.value, 3);
   assertEquals(p2.requires, "oneShot");
   const p3 = getSkillProduct("oneShot3");
   assertEquals(p3.label, "One-shot III");
   assertEquals(p3.minLevel, 19);
-  assertEquals(p3.value, 3);
+  assertEquals(p3.value, 4);
   assertEquals(p3.requires, "oneShot2");
   assertEquals(
     canUnlockSkillProduct("oneShot", 15, [

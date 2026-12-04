@@ -88,7 +88,7 @@ Deno.test("abilityAtSlot + abilityBindAction", () => {
   assertEquals(abilityBindAction(9), null);
 });
 
-Deno.test("tier durations: Quick 1.5/2/2.5; other classic families 2/2.5/3", () => {
+Deno.test("tier durations per classic family", () => {
   // ABILITY_TIER_DURATION_S tracks Quick (catalog source for the shared table).
   assertEquals(ABILITY_TIER_DURATION_S[1], 1.5);
   assertEquals(ABILITY_TIER_DURATION_S[2], 2);
@@ -98,23 +98,28 @@ Deno.test("tier durations: Quick 1.5/2/2.5; other classic families 2/2.5/3", () 
     productsForFamily("quick").map((p) => p.durationS),
     [1.5, 2, 2.5],
   );
+  const expected: Record<string, number[]> = {
+    glitch: [2, 3, 4],
+    bullets: [3, 5, 7],
+    hawkeyes: [3, 4, 5],
+  };
   for (const family of ABILITY_ORDER) {
     if (family === "quick") continue;
     const products = productsForFamily(family);
-    assertEquals(products.map((p) => p.durationS), [2, 2.5, 3]);
+    assertEquals(products.map((p) => p.durationS), expected[family], family);
   }
   // Family def duration is max tier (bots / HUD default).
   assertEquals(ABILITY_DEFS.quick.durationS, 2.5);
-  assertEquals(ABILITY_DEFS.bullets.durationS, 3);
-  assertEquals(ABILITY_DEFS.glitch.durationS, 3);
-  assertEquals(ABILITY_DEFS.hawkeyes.durationS, 3);
+  assertEquals(ABILITY_DEFS.bullets.durationS, 7);
+  assertEquals(ABILITY_DEFS.glitch.durationS, 4);
+  assertEquals(ABILITY_DEFS.hawkeyes.durationS, 5);
   assertEquals(GLITCH_DOOR_FORCE_VISIBLE_U, 5);
 });
 
 Deno.test("abilityDurationTicks: unrestricted max, owned tier, unowned zero", () => {
-  // Unrestricted (bots): max tier — Quick 2.5s, Bullets 3s
+  // Unrestricted (bots): max tier — Quick 2.5s, Bullets 7s
   assertEquals(abilityDurationTicks("quick"), Math.ceil(2.5 * TICK_HZ));
-  assertEquals(abilityDurationTicks("bullets"), TICK_HZ * 3);
+  assertEquals(abilityDurationTicks("bullets"), TICK_HZ * 7);
   // Explicit null = same
   assertEquals(
     abilityDurationTicks("quick", TICK_HZ, null),

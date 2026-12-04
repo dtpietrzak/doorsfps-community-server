@@ -1,5 +1,5 @@
 /**
- * PR4 Glitch — invisible 3s, cannot shoot, forced visible within 5u of enemy door.
+ * PR4 Glitch — invisible up to 4s, cannot shoot, forced visible within 5u of enemy door.
  * Run: deno test -A server/players/ability_glitch_test.ts
  */
 import { assertEquals } from "jsr:@std/assert@1";
@@ -114,9 +114,9 @@ Deno.test("dead player cannot activate Glitch", () => {
   assertEquals(p.tryActivateAbility("glitch", 0), false);
 });
 
-Deno.test("glitch duration is 3s wall-clock (TICK_HZ ticks)", () => {
-  // Product: 3.0s. At default 60 Hz → 180 ticks.
-  assertEquals(durationTicks, 180);
+Deno.test("glitch duration is 4s wall-clock (TICK_HZ ticks)", () => {
+  // Product: 4.0s. At default 60 Hz → 240 ticks.
+  assertEquals(durationTicks, 240);
 });
 
 Deno.test("fire blocked mid-window even with free ammo / full mag", () => {

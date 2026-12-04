@@ -95,15 +95,15 @@ export const WEAPON_SWITCH_MS = 550;
 export const PISTOL: WeaponDef = {
   id: WEAPON_PISTOL,
   name: "Pistol",
-  bodyDamage: 25,
-  headDamage: 50,
+  bodyDamage: 12,
+  headDamage: 25,
   fireCooldownMs: 75,
   maxRange: 500,
-  magSize: 7,
+  magSize: 12,
   totalClips: 3,
   reloadMs: 1200,
   moveSpeedMult: 1,
-  // Body 30 → 13.5, head 55 → ~25 at 50+ units.
+  // Body 10 → 4.5, head 20 → 9 at 50+ units.
   falloff: { fullDamageRange: 25, minDamageRange: 50, minMult: 0.45 },
   // Pistol-whip.
   melee: {
@@ -119,8 +119,8 @@ export const PISTOL: WeaponDef = {
 export const RIFLE: WeaponDef = {
   id: WEAPON_RIFLE,
   name: "Rifle",
-  bodyDamage: 95,
-  // Fixed ±5 roll produces 100–110 damage.
+  // ±5 roll: body 95–105, head 145–155.
+  bodyDamage: 90,
   headDamage: 150,
   fireCooldownMs: 750,
   maxRange: 1000,
@@ -134,24 +134,25 @@ export const RIFLE: WeaponDef = {
 export const SHOTGUN: WeaponDef = {
   id: WEAPON_SHOTGUN,
   name: "Shotgun",
-  // Per pellet. All 7 on body at point blank = 84.
-  bodyDamage: 35,
-  headDamage: 45,
+  // Per pellet. All 7 on body at point blank = 210.
+  bodyDamage: 20,
+  headDamage: 22,
   // Includes the pump.
   fireCooldownMs: 850,
   maxRange: 500,
   // Shells in the tube.
-  magSize: 5,
+  magSize: 7,
   // Unused: shell guns reload per shell (`reload`), and spare ammo counts
-  // shells. Kept at a tube-equivalent (5 + 10 spare = 3 tubes, 300 + 5 × 450 +
-  // 400 ms for a full tube) for generic mag-path readers.
+  // shells. Rough tube-equivalent for generic mag-path readers (7 + 10 spare
+  // ≈ 2.4 tubes); reloadMs is still the old 5-shell tube (300 + 5 × 450 +
+  // 400 ms), a full 7-shell tube is 300 + 7 × 450 + 400 = 3850 ms.
   totalClips: 3,
   reloadMs: 2950,
   moveSpeedMult: 0.92,
   pellets: 7,
   // 4.5° × 1.25: wider cone to punish long shots harder.
   pelletSpreadDeg: 7,
-  // Per pellet: body 12 → 3, head 18 → 4.5 at 50+ units.
+  // Per pellet: body 30 → 7.5, head 40 → 10 at 50+ units.
   falloff: { fullDamageRange: 8, minDamageRange: 50, minMult: 0.25 },
   // Stock bash.
   melee: {

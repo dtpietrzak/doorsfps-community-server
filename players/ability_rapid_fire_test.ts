@@ -90,7 +90,7 @@ Deno.test("rapidFire spare mag stacks when already empty of spares", () => {
   assertEquals(p.tryBeginReload(11), true);
 });
 
-Deno.test("rapidFire tier durations: 2 / 2.5 / 3 s", () => {
+Deno.test("rapidFire tier durations: 3 / 5 / 7 s", () => {
   assertEquals(
     durationI,
     timedSkillDurationTicks("rapidFire", undefined, [
