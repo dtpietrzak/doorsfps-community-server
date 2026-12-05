@@ -281,7 +281,7 @@ Deno.test("oneShot does not pierce spawn protection", () => {
   assertEquals(victim.health, 100);
 });
 
-Deno.test("oneShot teamfire: lethal on ally mirrors to shooter", () => {
+Deno.test("oneShot: an ally in the line of fire is untouched", () => {
   const pm = makeManager();
   const shooter = pm.add("s1", "Shooter", "A");
   const victim = pm.add("v1", "Ally", "A");
@@ -294,13 +294,12 @@ Deno.test("oneShot teamfire: lethal on ally mirrors to shooter", () => {
 
   const outcome = shoot(pm, "s1");
   assertExists(outcome);
-  assertEquals(outcome!.damages!.length, 2);
-  assertEquals(victim.alive, false);
-  assertEquals(shooter.alive, false);
-  // Teamkill: −2 kills on victim death; self-death from mirror adds death only.
-  assertEquals(shooter.kills, 1);
-  assertEquals(victim.deaths, 1);
-  assertEquals(shooter.deaths, 1);
+  assertEquals(outcome!.damages, undefined);
+  assertEquals(victim.alive, true);
+  assertEquals(shooter.alive, true);
+  assertEquals(shooter.kills, 3);
+  assertEquals(victim.deaths, 0);
+  assertEquals(shooter.deaths, 0);
 });
 
 Deno.test("after oneShot expires, shots deal normal damage", () => {

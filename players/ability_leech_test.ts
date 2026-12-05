@@ -162,21 +162,17 @@ Deno.test("leech: unowned guest gets no heal", () => {
   assertEquals(victim.health, 100 - PISTOL.headDamage);
 });
 
-Deno.test("leech: no lifesteal on teamfire (friendly mirror)", () => {
+Deno.test("leech: no lifesteal off an ally (shots pass through)", () => {
   const pm = makeManager();
-  // Unrestricted ownership would leech on enemies; team hits must not.
   const shooter = pm.add("s1", "Shooter", "A");
   const victim = pm.add("v1", "Ally", "A");
-  // Start high enough to survive mirror damage so we can assert exact HP.
   placeForShot(shooter, victim, { shooterHealth: 90 });
 
   const outcome = shoot(pm, "s1");
   assertExists(outcome);
-  assertEquals(outcome!.damages!.length, 2);
-  // Teamfire: both take full damage; no leech top-up on shooter.
-  assertEquals(victim.health, 100 - PISTOL.headDamage);
-  assertEquals(shooter.health, 90 - PISTOL.headDamage);
-  assertEquals(shooter.alive, true);
+  assertEquals(outcome!.damages, undefined);
+  assertEquals(victim.health, 100);
+  assertEquals(shooter.health, 90);
 });
 
 Deno.test("leech: clamps to max health", () => {

@@ -198,11 +198,6 @@ export type ZombotsSimRules = {
   armedWeapons: boolean;
   /** Humans at 0 HP go downed (no respawn) until `revivePlayer`. Bots die. */
   downedState: boolean;
-  /**
-   * Shots and swings pass through same-team players: no friendly fire, and
-   * a zombie behind another zombie still reaches the human.
-   */
-  teammatesPassThrough: boolean;
 };
 
 /**
@@ -2603,9 +2598,9 @@ export class PlayerManager {
 
   /**
    * Resolve one victim's summed shot damage: ±5 roll, raid-bot scale, the
-   * ≥1 clamp, One-shot, kills, Leech and the teamfire mirror. Appends the
-   * victim outcome (and the mirrored self-hit) to `damages`. Returns true
-   * when Leech healed the shooter.
+   * ≥1 clamp, One-shot, kills and Leech. Appends the victim outcome to
+   * `damages`. Returns true when Leech healed the shooter. Teammates never
+   * reach here: shots pass through them ({@link passThroughTeamOf}).
    */
   private applyShotDamage(
     shooter: Player,
@@ -2626,25 +2621,16 @@ export class PlayerManager {
     damage = clampHitDamage(damage);
     // Skill H — One-shot: while active, any hit that would deal >0 damage is
     // lethal. Invulnerable targets are skipped by the caller (spawn / Force Field).
-    // Teamfire keeps normal mirror rules (same damage amount on shooter).
     if (damage > 0 && shooter.isAbilityActive("oneShot", tick)) {
       damage = Math.max(damage, victim.health);
     }
-    // Agents are hostile to both teams; only true A↔A / B↔B is teamfire.
-    const isTeamHit = !shooter.isAgent && !victim.isAgent &&
-      shooter.team === victim.team;
     const healthBefore = victim.health;
     const killed = victim.takeDamage(damage, zone, tick, deathNowMs);
     if (!killed) victim.applyBulletHitSlow(tick);
     // Actual HP removed (no overkill) — used for Leech lifesteal.
     const appliedDamage = Math.max(0, healthBefore - victim.health);
     if (killed) {
-      // Teamkill penalty: −2 kills. Enemy kill: +1.
-      if (isTeamHit) {
-        shooter.kills -= 2;
-      } else {
-        shooter.kills += 1;
-      }
+      shooter.kills += 1;
       victim.deaths += 1;
     }
 
@@ -2661,12 +2647,10 @@ export class PlayerManager {
       hitSlowEndsAtTick: victim.activeHitSlowEndsAtTick(tick),
     });
 
-    // Skill D — Leech (passive): heal floor(damageDealt * fraction) on enemy
-    // damage only. No lifesteal on teamfire (victim or mirrored self-hit).
+    // Skill D — Leech (passive): heal floor(damageDealt * fraction).
     // PR-2: must be equipped in the match loadout (unrestricted equip for bots).
     let leech = false;
     if (
-      !isTeamHit &&
       appliedDamage > 0 &&
       shooter.alive &&
       shooter.hasSkillEquipped("leech")
@@ -2681,32 +2665,6 @@ export class PlayerManager {
       }
     }
 
-    // Friendly fire: mirror the same damage onto the shooter (punishes team hits).
-    // Suicide-by-teamfire only adds a death — no extra kill score change.
-    if (isTeamHit && shooter.alive && shooter.id !== victim.id) {
-      const selfKilled = shooter.takeDamage(
-        damage,
-        zone,
-        tick,
-        deathNowMs,
-      );
-      if (!selfKilled) shooter.applyBulletHitSlow(tick);
-      if (selfKilled) {
-        shooter.deaths += 1;
-      }
-      damages.push({
-        targetId: shooter.id,
-        shooterId,
-        damage,
-        health: shooter.health,
-        zone,
-        alive: shooter.alive,
-        killed: selfKilled,
-        critical: damageRoll.critical,
-        hitSlowStacks: shooter.activeHitSlowStacks(tick) || undefined,
-        hitSlowEndsAtTick: shooter.activeHitSlowEndsAtTick(tick),
-      });
-    }
     return leech;
   }
 
@@ -2765,7 +2723,7 @@ export class PlayerManager {
   private collectLagCompTargets(
     excludeId: string,
     rewindTicks: readonly number[],
-    /** Zombots: skip this team's (non-agent) players. Null = skip nobody. */
+    /** Skip this team's (non-agent) players. Null = skip nobody. */
     passThroughTeam: TeamId | null = null,
   ): number {
     // Reuse module-level pool to cut per-shot GC (hot path).
@@ -2940,18 +2898,12 @@ export class PlayerManager {
     if (damage > 0 && attacker.isAbilityActive("oneShot", tick)) {
       damage = Math.max(damage, victim.health);
     }
-    const isTeamHit = !attacker.isAgent && !victim.isAgent &&
-      attacker.team === victim.team;
     const healthBefore = victim.health;
     const killed = victim.takeDamage(damage, hit.zone, tick, deathNowMs);
     if (!killed) victim.applyBulletHitSlow(tick);
     const appliedDamage = Math.max(0, healthBefore - victim.health);
     if (killed) {
-      if (isTeamHit) {
-        attacker.kills -= 2;
-      } else {
-        attacker.kills += 1;
-      }
+      attacker.kills += 1;
       victim.deaths += 1;
     }
 
@@ -2970,10 +2922,9 @@ export class PlayerManager {
       },
     ];
 
-    // Skill D — Leech: same enemy-damage lifesteal as shots.
+    // Skill D — Leech: same lifesteal as shots.
     let leech = false;
     if (
-      !isTeamHit &&
       appliedDamage > 0 &&
       attacker.alive &&
       attacker.hasSkillEquipped("leech")
@@ -2986,32 +2937,6 @@ export class PlayerManager {
           leech = true;
         }
       }
-    }
-
-    // Friendly fire: mirror the same damage onto the attacker.
-    if (isTeamHit && attacker.alive && attacker.id !== victim.id) {
-      const selfKilled = attacker.takeDamage(
-        damage,
-        hit.zone,
-        tick,
-        deathNowMs,
-      );
-      if (!selfKilled) attacker.applyBulletHitSlow(tick);
-      if (selfKilled) {
-        attacker.deaths += 1;
-      }
-      damages.push({
-        targetId: attacker.id,
-        shooterId: attackerId,
-        damage,
-        health: attacker.health,
-        zone: hit.zone,
-        alive: attacker.alive,
-        killed: selfKilled,
-        critical: damageRoll.critical,
-        hitSlowStacks: attacker.activeHitSlowStacks(tick) || undefined,
-        hitSlowEndsAtTick: attacker.activeHitSlowEndsAtTick(tick),
-      });
     }
 
     return leech ? { shot, damages, leech: true } : { shot, damages };
@@ -3047,11 +2972,14 @@ export class PlayerManager {
     player.downOnDeath = rules.downedState && human;
   }
 
+  /**
+   * No friendly fire, in every mode: shots and swings pass through the
+   * attacker's teammates (a zombie behind another zombie still reaches the
+   * human). Agents are hostile to both teams, so they skip nobody and nobody
+   * skips them.
+   */
   private passThroughTeamOf(attacker: Player): TeamId | null {
-    if (!this.zombotsRules?.teammatesPassThrough || attacker.isAgent) {
-      return null;
-    }
-    return attacker.team;
+    return attacker.isAgent ? null : attacker.team;
   }
 
   /**

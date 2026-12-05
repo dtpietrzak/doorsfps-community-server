@@ -1,10 +1,9 @@
 /**
- * Friendly fire: hitting a teammate deals the same damage to the shooter.
+ * No friendly fire, in any mode: shots pass through teammates untouched.
  */
 import { assertEquals, assertExists } from "jsr:@std/assert@1";
 import { PlayerManager } from "./PlayerManager.ts";
 import {
-  HIT_SLOW_DURATION_TICKS,
   SPAWN_INVULN_TICKS,
 } from "../protocol/network.ts";
 import { MapCollision } from "../world/MapCollision.ts";
@@ -80,44 +79,54 @@ function placeForShot(
   for (let t = TICK - 16; t <= TICK; t++) victim.recordPose(t);
 }
 
-Deno.test("teamfire: hit damages shooter the same amount", () => {
+const SHOT = {
+  yaw: 0,
+  pitch: 0,
+  clientTick: TICK,
+  origin: [0, 1.7, 5] as [number, number, number],
+};
+
+Deno.test("no friendly fire: a teammate in the line of fire takes nothing", () => {
   const pm = makeManager();
   const shooter = pm.add("s1", "Shooter", "A");
-  const victim = pm.add("v1", "Victim", "A");
-  placeForShot(shooter, victim);
+  const mate = pm.add("v1", "Mate", "A");
+  placeForShot(shooter, mate);
 
-  const outcome = pm.handleShoot("s1", TICK, {
-    yaw: 0,
-    pitch: 0,
-    clientTick: TICK,
-    origin: [0, 1.7, 5],
-  });
+  const outcome = pm.handleShoot("s1", TICK, SHOT);
 
   assertExists(outcome);
-  assertEquals(outcome!.shot.hitId, "v1");
-  // Eye-level center mass registers as head (matches hitscan tests).
-  assertEquals(outcome!.shot.hitZone, "head");
-  assertExists(outcome!.damages);
-  assertEquals(outcome!.damages!.length, 2);
-
-  const [toVictim, toShooter] = outcome!.damages!;
-  assertEquals(toVictim!.targetId, "v1");
-  assertEquals(toShooter!.targetId, "s1");
-  assertEquals(toVictim!.damage, toShooter!.damage);
-  assertEquals(toVictim!.damage, PISTOL.headDamage);
-  assertEquals(victim.health, 100 - PISTOL.headDamage);
-  assertEquals(shooter.health, 100 - PISTOL.headDamage);
-  assertEquals(toVictim!.killed, false);
-  assertEquals(toShooter!.killed, false);
-  assertEquals(toVictim!.hitSlowStacks, 1);
-  assertEquals(toShooter!.hitSlowStacks, 1);
-  assertEquals(toVictim!.hitSlowEndsAtTick, TICK + HIT_SLOW_DURATION_TICKS);
-  assertEquals(toShooter!.hitSlowEndsAtTick, TICK + HIT_SLOW_DURATION_TICKS);
-  assertEquals(victim.activeHitSlowStacks(TICK), 1);
-  assertEquals(shooter.activeHitSlowStacks(TICK), 1);
+  assertEquals(outcome!.shot.hitId, null);
+  assertEquals(outcome!.damages, undefined);
+  assertEquals(mate.health, 100);
+  assertEquals(shooter.health, 100);
+  assertEquals(mate.activeHitSlowStacks(TICK), 0);
+  assertEquals(shooter.activeHitSlowStacks(TICK), 0);
 });
 
-Deno.test("teamfire: enemy hit does not damage shooter", () => {
+Deno.test("no friendly fire: the shot passes through a teammate to the enemy behind", () => {
+  const pm = makeManager();
+  const shooter = pm.add("s1", "Shooter", "A");
+  const mate = pm.add("m1", "Mate", "A");
+  const enemy = pm.add("e1", "Enemy", "B");
+  placeForShot(shooter, enemy);
+  mate.x = 0;
+  mate.y = 1.7;
+  mate.z = 2.5;
+  mate.spawnedAtTick = 0;
+  for (let t = TICK - 16; t <= TICK; t++) mate.recordPose(t);
+
+  const outcome = pm.handleShoot("s1", TICK, SHOT);
+
+  assertExists(outcome);
+  assertEquals(outcome!.shot.hitId, "e1");
+  assertEquals(outcome!.damages!.length, 1);
+  assertEquals(outcome!.damages![0]!.targetId, "e1");
+  assertEquals(mate.health, 100);
+  assertEquals(shooter.health, 100);
+  assertEquals(enemy.health, 100 - PISTOL.headDamage);
+});
+
+Deno.test("enemy hit does not damage shooter", () => {
   const pm = makeManager();
   const shooter = pm.add("s1", "Shooter", "A");
   const victim = pm.add("v1", "Enemy", "B");
@@ -158,47 +167,4 @@ Deno.test("damage variation marks only upper-tail rolls as critical", () => {
   // Head hit, top-band roll: +5 and critical.
   assertEquals(outcome!.damages![0]!.damage, PISTOL.headDamage + 5);
   assertEquals(outcome!.damages![0]!.critical, true);
-});
-
-Deno.test("teamfire: self-death from mirrored damage only increments deaths", () => {
-  const pm = makeManager();
-  const shooter = pm.add("s1", "Shooter", "A");
-  const victim = pm.add("v1", "Victim", "A");
-  placeForShot(shooter, victim, { shooterHealth: 20 });
-  shooter.kills = 5;
-
-  const outcome = pm.handleShoot("s1", TICK, {
-    yaw: 0,
-    pitch: 0,
-    clientTick: TICK,
-    origin: [0, 1.7, 5],
-  });
-
-  assertExists(outcome);
-  assertEquals(outcome!.damages!.length, 2);
-  assertEquals(shooter.alive, false);
-  assertEquals(shooter.deaths, 1);
-  // Suicide-by-teamfire: no kill score change (still 5).
-  assertEquals(shooter.kills, 5);
-  assertEquals(victim.alive, true);
-  assertEquals(victim.health, 100 - PISTOL.headDamage);
-});
-
-Deno.test("teamfire: teamkill applies −2 kills and can go negative", () => {
-  const pm = makeManager();
-  const shooter = pm.add("s1", "Shooter", "A");
-  const victim = pm.add("v1", "Victim", "A");
-  placeForShot(shooter, victim, { victimHealth: 1 });
-
-  const outcome = pm.handleShoot("s1", TICK, {
-    yaw: 0,
-    pitch: 0,
-    clientTick: TICK,
-    origin: [0, 1.7, 5],
-  });
-
-  assertExists(outcome);
-  assertEquals(victim.alive, false);
-  assertEquals(shooter.alive, true);
-  assertEquals(shooter.kills, -2);
 });

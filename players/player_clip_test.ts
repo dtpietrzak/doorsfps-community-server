@@ -140,7 +140,7 @@ Deno.test("zombots: a human stuck inside a teammate is never downed by the overl
   // Zombots puts every human on one tight pad, and a death there is a
   // permanent down. Same corridor stack as above, zombots rules on.
   const pm = new PlayerManager(new MapCollision(corridorMap), {
-    zombots: { armedWeapons: true, downedState: true, teammatesPassThrough: true },
+    zombots: { armedWeapons: true, downedState: true },
   });
   const a = pm.add("a", "Stuck", "A");
   const b = pm.add("b", "Mate", "A");

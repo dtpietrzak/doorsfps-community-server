@@ -275,21 +275,18 @@ Deno.test("a single far pellet (200+ units) still deals ≥ 1 damage", () => {
   assertEquals(victim.health, 100 - dealt);
 });
 
-Deno.test("teamfire: mirror applied once for the summed damage", () => {
-  const { shoot, place, players, shooter, log } = rig({
+Deno.test("no friendly fire: pellets pass through a teammate", () => {
+  const { shoot, place, players, shooter } = rig({
     samples: [...BLOOM, ...PATTERN, 0.5],
     shooterZ: 30,
   });
   const mate = players.add("m", "M", "A");
   place(mate, 0, 0);
   const outcome = shoot();
-  assertExists(outcome?.damages);
-  assertEquals(log.length, BLOOM.length + PATTERN.length + 1);
-  assertEquals(outcome.damages.map((d) => d.targetId), ["m", "s"]);
-  const dealt = outcome.damages[0]!.damage;
-  assertEquals(outcome.damages[1]!.damage, dealt);
-  assertEquals(shooter.health, 100 - dealt);
-  assertEquals(mate.health, 100 - dealt);
+  assertExists(outcome);
+  assertEquals(outcome.damages, undefined);
+  assertEquals(shooter.health, 100);
+  assertEquals(mate.health, 100);
 });
 
 Deno.test("leech: heals once from the summed damage", () => {

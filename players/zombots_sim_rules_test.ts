@@ -35,7 +35,6 @@ const miniMap: DoorsMap = {
 const ALL_ON: ZombotsSimRules = {
   armedWeapons: true,
   downedState: true,
-  teammatesPassThrough: true,
 };
 
 function makeManager(zombots?: ZombotsSimRules): PlayerManager {
@@ -279,15 +278,16 @@ Deno.test("pass-through: a zombie's swing goes through the zombie in front", () 
   assertEquals(back.health, MAX_HEALTH);
 });
 
-Deno.test("pass-through off: the same swing hits the zombie in front", () => {
-  const pm = makeManager({ ...ALL_ON, teammatesPassThrough: false });
+Deno.test("pass-through holds without zombots rules: no friendly fire anywhere", () => {
+  const pm = makeManager();
   const back = pm.addBot("z1", "Back", { team: "B" });
   const front = pm.addBot("z2", "Front", { team: "B" });
   const h = pm.add("h1", "Human", "A");
   place(back, 2.4);
   place(front, 1.2);
   place(h, 0);
-  assertEquals(swing(pm, "z1", 2.4)?.shot.hitId, "z2");
+  assertEquals(swing(pm, "z1", 2.4)?.shot.hitId, "h1");
+  assertEquals(front.health, MAX_HEALTH);
 });
 
 // ── 12b downed ──
