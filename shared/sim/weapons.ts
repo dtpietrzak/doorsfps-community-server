@@ -167,7 +167,7 @@ export const SHOTGUN: WeaponDef = {
     startMs: 300,
     perShellMs: 450,
     pumpMs: 400,
-    spareShells: 10,
+    spareShells: 14,
   },
 };
 

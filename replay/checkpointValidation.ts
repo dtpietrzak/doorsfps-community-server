@@ -457,6 +457,27 @@ function comparePlayer(
     }
   }
 
+  // Balance state: omitted while initial, so a missing row reads as initial.
+  const balanceKeys = [
+    "deathsSinceKill",
+    "killsSinceDeath",
+    "overshieldActive",
+    "bounty",
+    "overshield",
+  ] as const;
+  if (
+    (expected.balance == null) !== (actual.balance == null) ||
+    balanceKeys.some((k) => expected.balance?.[k] !== actual.balance?.[k])
+  ) {
+    return {
+      ...base,
+      entityId: expected.id,
+      fieldPath: "balance",
+      expected: expected.balance ?? null,
+      actual: actual.balance ?? null,
+    };
+  }
+
   // Loadouts match per weaponId, not by slot count: a recording from before
   // the shotgun joined WEAPON_ORDER carries two slots, and those two must
   // still verify against a three-slot re-sim (no replay version bump).

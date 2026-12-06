@@ -20,7 +20,11 @@
  * 3: math pass, ulp-level sim changes.
  * 4: tap crouch slides on release, a held crouch never slides
  *    (`crouchHeldTicks` replaces the rising-edge `prevInputCrouch`).
+ * 5: never used (equal to GAME_PROTO, which the 17.2 guard forbids).
+ * 6: player balance (notes/player-balance.md): automatic reload on an empty
+ *    magazine; open-match overshield after 3 deaths with no kill; open-match
+ *    bounty after a 3-kill streak (takes 25% more damage, deals 25% less).
  */
-export const SIMULATION_VERSION = 4 as const;
+export const SIMULATION_VERSION = 6 as const;
 
 export type SimulationVersion = typeof SIMULATION_VERSION;

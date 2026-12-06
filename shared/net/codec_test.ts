@@ -809,3 +809,49 @@ Deno.test("Input bundled 60 Hz frames round-trip compactly", () => {
     assertEquals(Math.round(back.frames[i]!.pitch * 1000), Math.round(frames[i]!.pitch * 1000));
   }
 });
+
+Deno.test("player PF_EXT / flags2 carries overshield across packet types with zero overhead when unset", () => {
+  const plain = motionPlayer("p", 1);
+  const shielded = {
+    ...motionPlayer("q", 2),
+    overshield: 100,
+    glitch: "revealed" as const,
+    abilitySpent: ["quick"],
+    abilityLockEndsAtTick: 420,
+    abilityRegenEndsAtTick: 500,
+  };
+  const hiddenGlitch = {
+    ...motionPlayer("r", 3),
+    glitch: "hidden" as const,
+  };
+
+  // Zero-byte overhead when overshield is 0 vs omitted.
+  const withoutShield = encodeGamePacket("playerJoined", plain)!;
+  const zeroShield = encodeGamePacket("playerJoined", { ...plain, overshield: 0 })!;
+  assertEquals(zeroShield, withoutShield);
+
+  // Overshield + glitch + ability meta roundtrip in playerJoined (not just snapshot).
+  const joinedBack = roundtrip("playerJoined", shielded) as typeof shielded;
+  assertEquals(joinedBack.overshield, 100);
+  assertEquals(joinedBack.glitch, "revealed");
+  assertEquals(joinedBack.abilitySpent, ["quick"]);
+  assertEquals(joinedBack.abilityLockEndsAtTick, 420);
+  assertEquals(joinedBack.abilityRegenEndsAtTick, 500);
+
+  // Snapshot roundtrip preserves all three players cleanly.
+  const snapBack = roundtrip("snapshot", {
+    tick: 12,
+    doorsOpen: false,
+    doorChangeTick: 0,
+    matchEndTick: 100,
+    scores: { A: 0, B: 0 },
+    players: [plain, shielded, hiddenGlitch],
+    projectiles: [],
+  }) as { players: Array<{ overshield?: number; glitch?: string }> };
+  assertEquals(snapBack.players[0]!.overshield, undefined);
+  assertEquals(snapBack.players[0]!.glitch, undefined);
+  assertEquals(snapBack.players[1]!.overshield, 100);
+  assertEquals(snapBack.players[1]!.glitch, "revealed");
+  assertEquals(snapBack.players[2]!.overshield, undefined);
+  assertEquals(snapBack.players[2]!.glitch, "hidden");
+});

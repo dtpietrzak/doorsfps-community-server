@@ -532,6 +532,16 @@ export interface SnapshotPlayer {
   crouch?: boolean;
   /** Mid crouch-slide burst (sprint-speed, air aim bloom). */
   slide?: boolean;
+  /**
+   * Overshield pool (open matches; notes/player-balance.md Part 3): spent
+   * before health. Omitted when 0.
+   */
+  overshield?: number;
+  /**
+   * Has a bounty (open matches; Part 5): glows, always on enemy minimaps.
+   * Omitted when false.
+   */
+  bounty?: boolean;
   /** Active bullet-hit slow stacks (5% each, max 3). Omitted when inactive. */
   hitSlowStacks?: number;
   /** Sim tick when all bullet-hit slow stacks expire (exclusive). */

@@ -185,6 +185,11 @@ function projectSnapshotPlayer(
     out.invulnerable = true;
   }
 
+  // Same as live `Player.toSnapshot`: the overshield pool when above 0.
+  const overshield = row.balance?.overshield ?? 0;
+  if (overshield > 0) out.overshield = overshield;
+  if (row.balance?.bounty) out.bounty = true;
+
   const hitSlow = row.hitSlowStacks;
   if (hitSlow > 0) {
     out.hitSlowStacks = hitSlow;

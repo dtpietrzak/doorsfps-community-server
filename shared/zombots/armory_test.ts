@@ -1,5 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import {
+  getWeapon,
+  spareClipsForWeapon,
   WEAPON_ORDER,
   WEAPON_PISTOL,
   WEAPON_RIFLE,
@@ -198,12 +200,19 @@ Deno.test("gun rack cost is 20 per mag for first take and missing spare mags on 
     assertEquals(gunRackCost(weaponId, true, 1), 20);
     assertEquals(gunRackCost(weaponId, true, 0), 40);
   }
-  // Shell-reloading gun refill (shotgun: 10 spare shells, 5 shells per tube).
-  assertEquals(gunRackCost(WEAPON_SHOTGUN, true, 10), 0);
-  assertEquals(gunRackCost(WEAPON_SHOTGUN, true, 9), 20);
-  assertEquals(gunRackCost(WEAPON_SHOTGUN, true, 5), 20);
-  assertEquals(gunRackCost(WEAPON_SHOTGUN, true, 4), 40);
-  assertEquals(gunRackCost(WEAPON_SHOTGUN, true, 0), 40);
+  // Shell-reloading gun refill: one "mag" per tube of missing spare shells,
+  // ceil(missing / magSize).
+  const spares = spareClipsForWeapon(WEAPON_SHOTGUN);
+  const tube = getWeapon(WEAPON_SHOTGUN).magSize;
+  assert(spares > tube, "a full refill spans two tubes");
+  assertEquals(gunRackCost(WEAPON_SHOTGUN, true, spares), 0);
+  assertEquals(gunRackCost(WEAPON_SHOTGUN, true, spares - 1), 20);
+  assertEquals(gunRackCost(WEAPON_SHOTGUN, true, spares - tube), 20);
+  assertEquals(gunRackCost(WEAPON_SHOTGUN, true, spares - tube - 1), 40);
+  assertEquals(
+    gunRackCost(WEAPON_SHOTGUN, true, 0),
+    20 * Math.ceil(spares / tube),
+  );
 });
 
 // ── tryBuyFromRack: refusals never charge ───────────────────────────────────

@@ -85,7 +85,19 @@ import type { WeaponMelee } from "../shared/sim/weapons.ts";
 import { RUNTIME_PARTY_SIZE_ABSOLUTE_MAX } from "../shared/social/partyTeamBalance.ts";
 import { CROUCH_EYE_HEIGHT, STAND_EYE_HEIGHT } from "../combat/hitscan.ts";
 import type { MapCollision } from "../world/MapCollision.ts";
-import type { CheckpointPlayerState } from "../replay/authoritativeCheckpoint.ts";
+import type {
+  CheckpointBalanceState,
+  CheckpointPlayerState,
+} from "../replay/authoritativeCheckpoint.ts";
+import {
+  absorbDamage,
+  BALANCE_STATE_INITIAL,
+  balanceOnDeath,
+  balanceOnKill,
+  type BalanceState,
+  isInitialBalanceState,
+  overshieldOnSpawn,
+} from "../shared/sim/balanceRules.ts";
 import {
   classifyTickAssociation,
   consumeWireMovementEdges,
@@ -262,7 +274,8 @@ export type SpawnPose = {
  *
  * Damage and lifecycle: `maxHealth`, `health`, `alive`, `spawnedAtTick`,
  * `diedAtTick`, plus tick-based damage modifiers and invulnerability state
- * such as hit-slow and active ability expiry values.
+ * such as hit-slow and active ability expiry values. Open matches add the
+ * balance state (`balance`, `overshield`; shared/sim/balanceRules.ts).
  *
  * Input boundary (epic 5.2): `latestInput` is the arrival buffer (last-write-
  * wins). Each `update` snapshots it into the tick's selected input before
@@ -720,6 +733,14 @@ export class Player {
   public maxHealth = MAX_HEALTH;
   public health = MAX_HEALTH;
   public alive = true;
+  /**
+   * Player balance (open matches only; PlayerManager calls the kill / death
+   * hooks only while its balance rules are on). Kill streak, death streak,
+   * overshield and bounty flags.
+   */
+  public balance: BalanceState = BALANCE_STATE_INITIAL;
+  /** Overshield pool: spent before health. 0 unless `balance.overshieldActive`. */
+  public overshield = 0;
   /** Shared expiry for stacked bullet-hit movement penalties. */
   private hitSlowEndsAtTick = 0;
   private hitSlowStacks = 0;
@@ -839,7 +860,33 @@ export class Player {
     this.score = 0;
     this.kills = 0;
     this.deaths = 0;
+    this.resetBalance();
     this.clearAbilityCharges();
+  }
+
+  /** Clear the balance state (match start, rules turned off). */
+  public resetBalance(): void {
+    this.balance = BALANCE_STATE_INITIAL;
+    this.overshield = 0;
+  }
+
+  /** Balance rules: this player got a kill. A kill removes the overshield now. */
+  public noteBalanceKill(): void {
+    this.balance = balanceOnKill(this.balance);
+    if (!this.balance.overshieldActive) this.overshield = 0;
+  }
+
+  /** Balance rules: this player died. The pool refills at the next spawn. */
+  public noteBalanceDeath(): void {
+    this.balance = balanceOnDeath(this.balance);
+  }
+
+  /** Checkpoint row: omitted while everything is at its initial value. */
+  public balanceCheckpoint(): CheckpointBalanceState | null {
+    if (isInitialBalanceState(this.balance) && this.overshield === 0) {
+      return null;
+    }
+    return { ...this.balance, overshield: this.overshield };
   }
 
   /**
@@ -1597,6 +1644,9 @@ export class Player {
 
     const glitch = this.glitchSnapState(tick, glitchCollision ?? null);
     if (glitch) base.glitch = glitch;
+    // Open matches: the overshield pool (remote look + own HUD).
+    if (this.overshield > 0) base.overshield = this.overshield;
+    if (this.balance.bounty) base.bounty = true;
     // Zombots only: both stay off the row (and the wire) in other modes.
     if (this.downed) base.downed = true;
     if (this.armedWeapons !== null) base.armedMask = this.armedMask();
@@ -2877,6 +2927,26 @@ export class Player {
     return true;
   }
 
+  /**
+   * Automatic reload (every mode, bots included): an empty magazine starts a
+   * reload by itself once nothing else is in the way. Runs each sim tick
+   * after the switch / reload / pump timers, so a gun emptied in this tick's
+   * Weapons phase starts reloading this same tick (shell guns once their pump
+   * finishes). Not while free ammo (Bullets / unlimited) is on. Same path as
+   * `[R]` (tryBeginReload): Rapid Fire halving and shell loading behave the
+   * same. Returns true when a reload started.
+   */
+  public autoReloadIfDry(tick: number): boolean {
+    if (!this.alive || this.connectionIssue) return false;
+    if (this.ammoInMag > 0) return false;
+    if (this.hasFreeAmmo(tick)) return false;
+    if (this.isReloading() || this.isPumping() || this.isSwitching(tick)) {
+      return false;
+    }
+    if (this.spareClips <= 0) return false;
+    return this.tryBeginReload(tick);
+  }
+
   /** Store remaining reload ticks for the equipped weapon and clear the timer. */
   private pauseActiveReload(tick: number): void {
     if (this.reloadEndsAtTick === null) return;
@@ -3052,7 +3122,10 @@ export class Player {
     if (!this.alive) return false;
     // Spawn protect + Force Field (Skill C) — no damage, no kill.
     if (this.isInvulnerable(tick)) return false;
-    this.health = Math.max(0, this.health - amount);
+    // Overshield first, the rest from health (0 pool outside open matches).
+    const after = absorbDamage(amount, this.overshield, this.health);
+    this.overshield = after.shield;
+    this.health = after.health;
     if (this.health <= 0) {
       this.becomeDead(tick, nowMs);
       return true;
@@ -3078,6 +3151,7 @@ export class Player {
     this.afkWhileDead = this.isAfk(nowMs);
     this.alive = false;
     this.health = 0;
+    this.overshield = 0;
     this.diedAtTick = tick;
     if (this.downOnDeath) this.downed = true;
     this.latestInput = null;
@@ -3202,6 +3276,14 @@ export class Player {
     this.hitSlowStacks = state.hitSlowStacks;
     this.hitSlowEndsAtTick = state.hitSlowEndsAtTick;
     this.lastOverlapOof = false;
+    // Balance: omitted from the row while at its initial value.
+    if (state.balance) {
+      const { overshield, ...balance } = state.balance;
+      this.balance = balance;
+      this.overshield = overshield;
+    } else {
+      this.resetBalance();
+    }
 
     // Weapons.
     this.weaponId = state.weaponId;
@@ -3304,6 +3386,8 @@ export class Player {
     this.applySpawn(spawn, tick);
     this.clearHitSlow();
     this.health = this.maxHealth;
+    // Every respawn refills the overshield while the player has it.
+    this.overshield = overshieldOnSpawn(this.balance, this.maxHealth);
     this.alive = true;
     this.downed = false;
     this.diedAtTick = null;
@@ -3446,6 +3530,7 @@ export class Player {
     this.tickWeaponSwitch(tick);
     this.tickReload(tick);
     this.tickPump(tick);
+    this.autoReloadIfDry(tick);
     this.tickAbilityCharges(tick);
 
     const prevX = this.x;

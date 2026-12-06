@@ -81,6 +81,26 @@ simulation checkpoint unless a later epic explicitly defines them as such.
   stamina on score teleports.
 - Respawn eligibility is tick-based. Respawn restores health, sprint stamina,
   and ammunition; score teleports preserve health and sprint stamina.
+- Reload is automatic: each `Player.update` (MovePhysics, after the switch /
+  reload / pump timers) starts a reload when the active magazine is empty, free
+  ammunition is off, spares remain, and the player is alive, armed and not
+  switching, reloading or pumping (`Player.autoReloadIfDry`). A gun emptied in
+  the Weapons phase starts reloading the same tick; shell guns wait for the
+  last shot's pump. A reload request still reloads early. Bots get the same
+  rule; it is derived from sim state only, so it adds no state.
+- Player balance rules (`PlayerManager.setBalanceRules`) run in open matches
+  only; ranked, raid and zombots leave them off. The checkpoint carries the
+  flag (`match.balance`) and each non-initial player's `balance` row
+  (`deathsSinceKill`, `killsSinceDeath`, `overshieldActive`, `bounty`,
+  `overshield`). Every kill updates the killer, then the victim; an overlap
+  death counts as a death. Three deaths with no kill turn the overshield on: a
+  pool equal to `maxHealth`, set at every respawn while on, spent before
+  health inside `Player.takeDamage`, and cleared at once by a kill. One-shot
+  damage covers health plus the pool. Three kills with no death turn the
+  bounty on until the next death: a bounty shooter's hit damage is scaled by
+  0.75 and a bounty victim's by 1.25 (both when both), rounded, at least 1,
+  after the roll and raid-bot scale and before One-shot. Match start clears
+  the state (shared/sim/balanceRules.ts).
 - The normal win rule is first to `WIN_SCORE` while leading by
   `WIN_BY_MARGIN`. At the match time limit, the leader wins and a tied score
   draws. End-of-match effects freeze scores and schedule only the configured

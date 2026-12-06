@@ -3,8 +3,11 @@
  * connect/disconnect stay named events.
  */
 
-/** Bump when a packet layout is incompatible. Replay files record the sim version separately. */
-export const GAME_PROTO = 5;
+/**
+ * Bump when a packet layout is incompatible. Replay files record the sim version separately.
+ * 6 skipped so GAME_PROTO stays distinct from SIMULATION_VERSION (6).
+ */
+export const GAME_PROTO = 7;
 
 /**
  * Single Socket.IO event that carries encoded gameplay payloads.

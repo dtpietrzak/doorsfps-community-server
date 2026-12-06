@@ -549,6 +549,14 @@ export class GameServer implements ReplayIntegrationSinkHandle {
       // match-config event, so a replay stays shut too.
       this.players.setRaidDoorPolicy("idle");
     }
+    // Player balance (overshield): casual matches only. Not ranked, raid or
+    // zombots. Checkpoints record the flag, so replays re-simulate the same.
+    if (
+      this.joinMode === "open" && !this.isRaidRuntime() &&
+      !this.isZombotsRuntime()
+    ) {
+      this.players.setBalanceRules(true);
+    }
     // Epic 4.6: keep BotManager agents-domain stream in sync with match reseeds.
     this.players.setSimRngReseedListener((_seed, streams) => {
       this.bots.setAgentsRandom(streams.agents);

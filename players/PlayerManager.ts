@@ -27,6 +27,7 @@ import {
   type SkillProductId,
 } from "../shared/sim/skills.ts";
 import { rollDamageVariation } from "../shared/sim/game.ts";
+import { scaleBalanceDamage } from "../shared/sim/balanceRules.ts";
 import {
   isTallZombotId,
   isZombotZombieId,
@@ -313,6 +314,11 @@ export class PlayerManager {
   private simRng: MatchSimRngStreams;
   /** Zombots rules, or null in every other mode. */
   private zombotsRules: ZombotsSimRules | null = null;
+  /**
+   * Player balance rules (overshield; notes/player-balance.md). On only in
+   * open matches (`GameServer`); off in ranked, raid and zombots.
+   */
+  private balanceRules = false;
   private simRngReseedListener:
     | ((matchSeed: number, streams: MatchSimRngStreams) => void)
     | null = null;
@@ -445,6 +451,7 @@ export class PlayerManager {
       });
       player.restoreFromCheckpoint(row);
       if (row.zombots) player.restoreZombotsState(row.zombots);
+      // Balance rows restore inside restoreFromCheckpoint.
       this.players.set(player.id, player);
       if (!player.isBot && player.socketId) {
         this.socketToPlayer.set(player.socketId, player.id);
@@ -457,6 +464,7 @@ export class PlayerManager {
     // one of these open simply keeps it.
     const zombots = match.zombots;
     this.zombotsRules = zombots ? { ...zombots.rules } : null;
+    this.balanceRules = match.balance === true;
     for (const doorId of zombots?.openDoorIds ?? []) {
       this.collision.openSlidingDoor(doorId);
     }
@@ -2619,19 +2627,25 @@ export class PlayerManager {
     }
     // No hard range cutoff: a real hit always lands for at least 1.
     damage = clampHitDamage(damage);
+    damage = this.balanceDamage(damage, shooter, victim);
     // Skill H — One-shot: while active, any hit that would deal >0 damage is
     // lethal. Invulnerable targets are skipped by the caller (spawn / Force Field).
+    // The overshield counts: One-shot is still lethal through it.
     if (damage > 0 && shooter.isAbilityActive("oneShot", tick)) {
-      damage = Math.max(damage, victim.health);
+      damage = Math.max(damage, victim.health + victim.overshield);
     }
-    const healthBefore = victim.health;
+    const healthBefore = victim.health + victim.overshield;
     const killed = victim.takeDamage(damage, zone, tick, deathNowMs);
     if (!killed) victim.applyBulletHitSlow(tick);
-    // Actual HP removed (no overkill) — used for Leech lifesteal.
-    const appliedDamage = Math.max(0, healthBefore - victim.health);
+    // Actual HP + shield removed (no overkill) — used for Leech lifesteal.
+    const appliedDamage = Math.max(
+      0,
+      healthBefore - victim.health - victim.overshield,
+    );
     if (killed) {
       shooter.kills += 1;
       victim.deaths += 1;
+      this.noteBalanceKill(shooter, victim);
     }
 
     damages.push({
@@ -2893,18 +2907,23 @@ export class PlayerManager {
     if (attacker.isRaidBot) {
       damage = scaleRaidBotDamage(damage, this.damageRandom());
     }
+    damage = this.balanceDamage(damage, attacker, victim);
     // Skill H — One-shot: while active, any hit that would deal >0 damage is
     // lethal. Invulnerable targets already returned above.
     if (damage > 0 && attacker.isAbilityActive("oneShot", tick)) {
-      damage = Math.max(damage, victim.health);
+      damage = Math.max(damage, victim.health + victim.overshield);
     }
-    const healthBefore = victim.health;
+    const healthBefore = victim.health + victim.overshield;
     const killed = victim.takeDamage(damage, hit.zone, tick, deathNowMs);
     if (!killed) victim.applyBulletHitSlow(tick);
-    const appliedDamage = Math.max(0, healthBefore - victim.health);
+    const appliedDamage = Math.max(
+      0,
+      healthBefore - victim.health - victim.overshield,
+    );
     if (killed) {
       attacker.kills += 1;
       victim.deaths += 1;
+      this.noteBalanceKill(attacker, victim);
     }
 
     const damages: DamageOutcome[] = [
@@ -2940,6 +2959,43 @@ export class PlayerManager {
     }
 
     return leech ? { shot, damages, leech: true } : { shot, damages };
+  }
+
+  // ── Player balance rules (notes/player-balance.md) ──
+
+  /** True when the overshield and bounty rules run: open matches only. */
+  public getBalanceRules(): boolean {
+    return this.balanceRules;
+  }
+
+  /**
+   * Turn the balance rules on or off. Off clears every player's balance
+   * state (no shield carries into a mode without the rules).
+   */
+  public setBalanceRules(on: boolean): void {
+    if (this.balanceRules === on) return;
+    this.balanceRules = on;
+    if (!on) for (const p of this.players.values()) p.resetBalance();
+  }
+
+  /**
+   * Bounty damage (Part 5): a bounty shooter deals 25% less, a bounty victim
+   * takes 25% more. After the roll and clamp, before One-shot (still lethal).
+   */
+  private balanceDamage(damage: number, shooter: Player, victim: Player): number {
+    if (!this.balanceRules) return damage;
+    return scaleBalanceDamage(
+      damage,
+      shooter.balance.bounty,
+      victim.balance.bounty,
+    );
+  }
+
+  /** A kill under the balance rules: the killer's streak, the victim's death. */
+  private noteBalanceKill(killer: Player, victim: Player): void {
+    if (!this.balanceRules) return;
+    if (killer !== victim) killer.noteBalanceKill();
+    victim.noteBalanceDeath();
   }
 
   // ── Zombots sim rules (steps 12a / 12b) ──
@@ -3632,6 +3688,7 @@ export class PlayerManager {
       }
       if (player.lastOverlapOof && player.dieFromOverlap(tick, nowMs)) {
         player.deaths += 1;
+        if (this.balanceRules) player.noteBalanceDeath();
         deaths.push(this.overlapDeathPacket(player));
       }
     }

@@ -33,6 +33,7 @@ import type {
   ZombotsSimRules,
 } from "../players/PlayerManager.ts";
 import { deepFreeze } from "./recordedInitialState.ts";
+import type { BalanceState } from "../shared/sim/balanceRules.ts";
 
 /**
  * Bump on checkpoint shape changes. 17.1 records this stamp on the current
@@ -70,6 +71,14 @@ export type CheckpointRaidState =
     readonly failReason: "wipe" | "enemy_capture" | "empty" | "timeout" | null;
   };
 
+/**
+ * Per-player balance state (open matches; shared/sim/balanceRules.ts) plus
+ * the overshield pool. Omitted while everything is at its initial value.
+ */
+export type CheckpointBalanceState = BalanceState & {
+  readonly overshield: number;
+};
+
 /** Per-player zombots sim state (`Player.zombotsState`). */
 export type CheckpointZombotsPlayerState = ReturnType<Player["zombotsState"]>;
 
@@ -98,6 +107,8 @@ export type CheckpointMatchState = {
   readonly raid: CheckpointRaidState;
   /** Zombots only. */
   readonly zombots?: CheckpointZombotsState;
+  /** Open matches: player balance rules on (`PlayerManager.setBalanceRules`). */
+  readonly balance?: true;
 };
 
 export type CheckpointWeaponLoadout = {
@@ -220,6 +231,8 @@ export type CheckpointPlayerState = {
   readonly xp: number;
   /** Zombots only (rules on): armed set, melee override, downed, windows. */
   readonly zombots?: CheckpointZombotsPlayerState;
+  /** Balance state; omitted while initial (and always outside open matches). */
+  readonly balance?: CheckpointBalanceState;
 };
 
 /**
@@ -335,7 +348,15 @@ function capturePlayerState(
     deaths: player.deaths,
     xp: player.xp,
     ...(zombots ? { zombots: player.zombotsState() } : {}),
+    ...balanceField(player),
   };
+}
+
+function balanceField(
+  player: Player,
+): { balance?: CheckpointBalanceState } {
+  const balance = player.balanceCheckpoint();
+  return balance ? { balance } : {};
 }
 
 /**
@@ -411,6 +432,7 @@ export function captureCheckpointState(
       matchDurationTicks: players.getMatchDurationTicks(),
       raid,
       ...(zombots ? { zombots } : {}),
+      ...(players.getBalanceRules() ? { balance: true as const } : {}),
     },
     players: players.allCached().map((p) =>
       capturePlayerState(p, zombots !== null)

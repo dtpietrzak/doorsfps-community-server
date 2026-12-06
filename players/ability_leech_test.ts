@@ -128,8 +128,9 @@ Deno.test("leech: tier I heals floor(damage * 0.10)", () => {
   const outcome = shoot(pm, "s1");
   assertExists(outcome);
   assertEquals(outcome!.shot.hitZone, "head");
-  // floor(55 * 0.10) = 5
-  assertEquals(shooter.health, 40 + 5);
+  const heal = Math.floor(PISTOL.headDamage * 0.1);
+  assert(heal > 0);
+  assertEquals(shooter.health, 40 + heal);
   assertEquals(victim.health, 100 - PISTOL.headDamage);
 });
 

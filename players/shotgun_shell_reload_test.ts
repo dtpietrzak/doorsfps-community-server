@@ -160,7 +160,7 @@ Deno.test("unlimitedAmmo loads without spending spares", () => {
   setShotgunSlot(p, { ammoInMag: 3 });
   const spare = p.spareClips;
   assertEquals(p.tryBeginReload(0), true);
-  step(p, 1, START + 2 * PER_SHELL);
+  step(p, 1, START + (TUBE - 3) * PER_SHELL);
   assertEquals(p.ammoInMag, TUBE);
   assertEquals(p.spareClips, spare);
 });
@@ -168,13 +168,13 @@ Deno.test("unlimitedAmmo loads without spending spares", () => {
 Deno.test("interrupt: first press only cocks, a second press after the pump fires", () => {
   const p = makePlayer();
   let t = 0;
-  for (let i = 0; i < 4; i++) t = fireAndCycle(p, t);
+  for (let i = 0; i < TUBE - 1; i++) t = fireAndCycle(p, t);
   assertEquals(p.ammoInMag, 1);
 
   assertEquals(p.tryBeginReload(t), true);
   const first = t + START + PER_SHELL;
   step(p, t + 1, first);
-  assertEquals(p.ammoInMag, 2, "2/5 loaded");
+  assertEquals(p.ammoInMag, 2, "one shell loaded");
 
   const press = first + 3;
   step(p, first + 1, press);
@@ -350,24 +350,25 @@ Deno.test("manager: the interrupting shoot packet never fires; the next press af
     step(s, t + 1, t + COOLDOWN);
     t += COOLDOWN;
   }
-  assertEquals(s.ammoInMag, 2);
+  assertEquals(s.ammoInMag, TUBE - 3);
   assertEquals(players.handleReload(s.id, t), true);
   const first = t + START + PER_SHELL;
   step(s, t + 1, first + PER_SHELL);
-  assertEquals(s.ammoInMag, 4);
+  const loaded = TUBE - 1;
+  assertEquals(s.ammoInMag, loaded);
 
   const press = first + PER_SHELL + 1;
   assertEquals(players.handleShoot(s.id, press, packet), null, "interrupt only");
-  assertEquals(s.ammoInMag, 4);
+  assertEquals(s.ammoInMag, loaded);
   assertEquals(s.isPumping(), true);
   // Held trigger / a press during the pump: dropped.
   assertEquals(players.handleShoot(s.id, press + 1, packet), null);
-  assertEquals(s.ammoInMag, 4);
+  assertEquals(s.ammoInMag, loaded);
   step(s, press + 1, press + PUMP);
   const shot = players.handleShoot(s.id, press + PUMP, packet);
   assertExists(shot);
   assertEquals(shot.shot.pellets?.length, SHOTGUN.pellets);
-  assertEquals(s.ammoInMag, 3);
+  assertEquals(s.ammoInMag, loaded - 1);
 });
 
 // ── Snapshot / checkpoint surface ──
@@ -414,7 +415,7 @@ Deno.test("checkpoint: shell timers + chambered round-trip; shotgun slot in the 
   assertEquals(b.weaponId, WEAPON_SHOTGUN);
   assertEquals(b.shellReloadNextAtTick, a.shellReloadNextAtTick);
   assertEquals(b.pumpEndsAtTick, null);
-  assertEquals(b.ammoInMag, 4);
+  assertEquals(b.ammoInMag, TUBE - 1);
   assertEquals(b.chambered, false);
   // Pre-shotgun rows (no `chambered`) restore as cocked.
   const c = new Player("c", "C", "A");

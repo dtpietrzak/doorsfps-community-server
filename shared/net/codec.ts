@@ -97,7 +97,7 @@ const PF_AMMO = 1 << 14;
 const PF_STAMINA = 1 << 15;
 const PF_ABILITIES = 1 << 16;
 const PF_GLITCH = 1 << 17;
-const PF_GLITCH_REVEALED = 1 << 18;
+const PF_ABILITY_META = 1 << 18;
 const PF_SEQ = 1 << 19;
 const PF_HOLD = 1 << 20;
 const PF_KEYS = 1 << 21;
@@ -110,7 +110,14 @@ const PF_XP = 1 << 27;
 const PF_RANK = 1 << 28;
 const PF_FOUNDER = 1 << 29;
 const PF_AFK_KICK = 1 << 30;
-const PF_ABILITY_META = 1 << 31;
+/** Continuation bit: a u16 `flags2` word and its extended fields follow. */
+const PF_EXT = 1 << 31;
+
+// Extended per-player flags (u16, present only when PF_EXT is set).
+// Bit 15 (1 << 15) is reserved as PF2_EXT for chaining a future flags3 word.
+const PF2_OVERSHIELD = 1 << 0;
+/** Has a bounty (Part 5): the bit alone, no payload. */
+const PF2_BOUNTY = 1 << 1;
 
 // Weapon byte (under PF_WEAPON): low 6 bits = weapon id, bit 7 = pumping,
 // bit 6 = a zombots byte follows. Weapon ids are tiny, so bit 6 was always 0
@@ -157,6 +164,10 @@ export type WireSnapshotPlayer = {
   slide?: boolean;
   hitSlowStacks?: number;
   hitSlowEndsAtTick?: number;
+  /** Overshield pool (spent before health). Rides PF_EXT / PF2_OVERSHIELD. */
+  overshield?: number;
+  /** Has a bounty (open matches). Rides PF_EXT / PF2_BOUNTY. */
+  bounty?: boolean;
   slideRemaining?: number;
   slideDirX?: number;
   slideDirZ?: number;
@@ -258,10 +269,7 @@ function writePlayer(w: ByteWriter, p: WireSnapshotPlayer): void {
   if (p.ammoInMag != null || p.spareClips != null) flags |= PF_AMMO;
   if (p.sprintStamina != null) flags |= PF_STAMINA;
   if (p.abilities && p.abilities.length > 0) flags |= PF_ABILITIES;
-  if (p.glitch) {
-    flags |= PF_GLITCH;
-    if (p.glitch === "revealed") flags |= PF_GLITCH_REVEALED;
-  }
+  if (p.glitch) flags |= PF_GLITCH;
   if (p.lastProcessedInputSeq != null) flags |= PF_SEQ;
   if (p.inputHoldTicks != null) flags |= PF_HOLD;
   if (p.keys != null) flags |= PF_KEYS;
@@ -291,6 +299,10 @@ function writePlayer(w: ByteWriter, p: WireSnapshotPlayer): void {
   ) {
     flags |= PF_ABILITY_META;
   }
+  let flags2 = 0;
+  if ((p.overshield ?? 0) > 0) flags2 |= PF2_OVERSHIELD;
+  if (p.bounty) flags2 |= PF2_BOUNTY;
+  if (flags2 !== 0) flags |= PF_EXT;
 
   w.u32(flags >>> 0);
   w.str8(p.id);
@@ -369,6 +381,9 @@ function writePlayer(w: ByteWriter, p: WireSnapshotPlayer): void {
       }
     }
   }
+  if (flags & PF_GLITCH) {
+    w.u8(p.glitch === "revealed" ? 1 : 0);
+  }
   if (flags & PF_SEQ) w.u32(p.lastProcessedInputSeq ?? 0);
   if (flags & PF_HOLD) w.u8(p.inputHoldTicks ?? 0);
   if (flags & PF_KEYS) w.u8(p.keys ?? 0);
@@ -408,6 +423,12 @@ function writePlayer(w: ByteWriter, p: WireSnapshotPlayer): void {
     for (const id of spent) w.u8(skillToIndex(id));
     w.u32(p.abilityLockEndsAtTick ?? 0);
     w.u32(p.abilityRegenEndsAtTick ?? 0);
+  }
+  if (flags & PF_EXT) {
+    w.u16(flags2);
+    if (flags2 & PF2_OVERSHIELD) {
+      w.u16(clampInt(p.overshield ?? 0, 0, 65535));
+    }
   }
 }
 
@@ -512,7 +533,7 @@ function readPlayer(r: ByteReader): WireSnapshotPlayer {
     if (abs.length) p.abilities = abs;
   }
   if (flags & PF_GLITCH) {
-    p.glitch = flags & PF_GLITCH_REVEALED ? "revealed" : "hidden";
+    p.glitch = r.u8() !== 0 ? "revealed" : "hidden";
   }
   if (flags & PF_SEQ) p.lastProcessedInputSeq = r.u32();
   if (flags & PF_HOLD) p.inputHoldTicks = r.u8();
@@ -561,6 +582,14 @@ function readPlayer(r: ByteReader): WireSnapshotPlayer {
     const regen = r.u32();
     if (lock) p.abilityLockEndsAtTick = lock;
     if (regen) p.abilityRegenEndsAtTick = regen;
+  }
+  if (flags & PF_EXT) {
+    const flags2 = r.u16();
+    if (flags2 & PF2_OVERSHIELD) {
+      const overshield = r.u16();
+      if (overshield > 0) p.overshield = overshield;
+    }
+    if (flags2 & PF2_BOUNTY) p.bounty = true;
   }
   return p;
 }
