@@ -5,6 +5,7 @@
  * Community servers never load this path.
  */
 
+import process from "node:process";
 import {
   normalizeAccountUsername,
   normalizePlayerEquipment,
@@ -169,7 +170,7 @@ export function loadTokenPublicKeysFromEnv(): AuthorityPublicKeys {
  * Defaults off for dual-accept rollout with legacy clients.
  */
 export function loadOpenAssignmentRequiredFromEnv(): boolean {
-  const raw = Deno.env.get("OPEN_ASSIGNMENT_REQUIRED");
+  const raw = process.env.OPEN_ASSIGNMENT_REQUIRED;
   if (raw === undefined) return false;
   switch (raw.trim().toLowerCase()) {
     case "1":
@@ -188,14 +189,14 @@ export function loadOpenAssignmentRequiredFromEnv(): boolean {
 }
 
 export function isRankedModeFromEnv(): boolean {
-  const raw = Deno.env.get("SERVER_JOIN_MODE")?.trim().toLowerCase() ||
-    Deno.env.get("RANKED")?.trim().toLowerCase() ||
+  const raw = process.env.SERVER_JOIN_MODE?.trim().toLowerCase() ||
+    process.env.RANKED?.trim().toLowerCase() ||
     "";
   return raw === "ranked" || raw === "1" || raw === "true" || raw === "yes";
 }
 
 export function rankedServerIdFromEnv(): string {
-  return Deno.env.get("RANKED_SERVER_ID")?.trim() || "ranked";
+  return process.env.RANKED_SERVER_ID?.trim() || "ranked";
 }
 
 /**

@@ -11,7 +11,20 @@
  * - Names are `<runtimeMatchId>.replay.json`-class only — never caller paths.
  */
 
-import { dirname, join } from "@std/path";
+import {
+  closeSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 
 /** Safe object name: no path separators, no `..`, ends with `.replay.json`. */
 const SAFE_BLOB_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}\.replay\.json$/;
@@ -51,7 +64,7 @@ export function replayBlobObjectName(runtimeMatchId: string): string {
 
 function ensureDir(path: string): void {
   try {
-    Deno.mkdirSync(path, { recursive: true });
+    mkdirSync(path, { recursive: true });
   } catch {
     // exists
   }
@@ -107,19 +120,19 @@ export class LocalReplayBlobStore implements ReplayBlobStore {
     const finalPath = this.resolvePath(name);
     const tempPath = `${finalPath}.tmp.${randomTempSuffix()}`;
     try {
-      Deno.writeFileSync(tempPath, bytes);
-      const written = Deno.statSync(tempPath).size;
+      writeFileSync(tempPath, bytes);
+      const written = statSync(tempPath).size;
       if (written !== bytes.byteLength) {
         throw new Error(
           `replay-blob: temp size mismatch wrote=${written} expected=${bytes.byteLength}`,
         );
       }
       this.#beforeRename?.(tempPath, finalPath);
-      Deno.renameSync(tempPath, finalPath);
-      const finalSize = this.#lieSizeAfterRename ?? Deno.statSync(finalPath).size;
+      renameSync(tempPath, finalPath);
+      const finalSize = this.#lieSizeAfterRename ?? statSync(finalPath).size;
       if (finalSize !== bytes.byteLength) {
         try {
-          Deno.removeSync(finalPath);
+          unlinkSync(finalPath);
         } catch {
           // best-effort
         }
@@ -129,7 +142,7 @@ export class LocalReplayBlobStore implements ReplayBlobStore {
       }
     } catch (err) {
       try {
-        Deno.removeSync(tempPath);
+        unlinkSync(tempPath);
       } catch {
         // temp may already be gone after rename
       }
@@ -140,7 +153,8 @@ export class LocalReplayBlobStore implements ReplayBlobStore {
   get(name: string): Uint8Array | null {
     assertSafeBlobName(name);
     try {
-      return Deno.readFileSync(this.resolvePath(name));
+      const buf = readFileSync(this.resolvePath(name));
+      return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
     } catch {
       return null;
     }
@@ -149,7 +163,7 @@ export class LocalReplayBlobStore implements ReplayBlobStore {
   exists(name: string): boolean {
     assertSafeBlobName(name);
     try {
-      return Deno.statSync(this.resolvePath(name)).isFile;
+      return statSync(this.resolvePath(name)).isFile();
     } catch {
       return false;
     }
@@ -158,8 +172,8 @@ export class LocalReplayBlobStore implements ReplayBlobStore {
   size(name: string): number | null {
     assertSafeBlobName(name);
     try {
-      const st = Deno.statSync(this.resolvePath(name));
-      return st.isFile ? st.size : null;
+      const st = statSync(this.resolvePath(name));
+      return st.isFile() ? st.size : null;
     } catch {
       return null;
     }
@@ -173,14 +187,14 @@ export class LocalReplayBlobStore implements ReplayBlobStore {
     if (!Number.isInteger(endExclusive) || endExclusive < start) {
       throw new Error("replay-blob: bad range end");
     }
-    let file: Deno.FsFile;
+    let fd: number;
     try {
-      file = Deno.openSync(this.resolvePath(name), { read: true });
+      fd = openSync(this.resolvePath(name), "r");
     } catch {
       return null;
     }
     try {
-      const size = file.statSync().size;
+      const size = fstatSync(fd).size;
       if (start > size) {
         throw new Error("replay-blob: range start past end");
       }
@@ -188,11 +202,10 @@ export class LocalReplayBlobStore implements ReplayBlobStore {
       const len = end - start;
       const buf = new Uint8Array(len);
       if (len === 0) return buf;
-      file.seekSync(start, Deno.SeekMode.Start);
       let off = 0;
       while (off < len) {
-        const n = file.readSync(buf.subarray(off));
-        if (n === null) break;
+        const n = readSync(fd, buf, off, len - off, start + off);
+        if (n === 0) break;
         off += n;
       }
       if (off !== len) {
@@ -202,14 +215,14 @@ export class LocalReplayBlobStore implements ReplayBlobStore {
       }
       return buf;
     } finally {
-      file.close();
+      closeSync(fd);
     }
   }
 
   delete(name: string): void {
     assertSafeBlobName(name);
     try {
-      Deno.removeSync(this.resolvePath(name));
+      unlinkSync(this.resolvePath(name));
     } catch {
       // missing is fine
     }
@@ -218,12 +231,12 @@ export class LocalReplayBlobStore implements ReplayBlobStore {
   sweepTempFiles(): number {
     let removed = 0;
     try {
-      for (const entry of Deno.readDirSync(this.#dir)) {
-        if (!entry.isFile) continue;
+      for (const entry of readdirSync(this.#dir, { withFileTypes: true })) {
+        if (!entry.isFile()) continue;
         // Orphan temps from crashed puts: `<name>.tmp.<rand>`
         if (!entry.name.includes(".tmp.")) continue;
         try {
-          Deno.removeSync(join(this.#dir, entry.name));
+          unlinkSync(join(this.#dir, entry.name));
           removed++;
         } catch {
           // best-effort

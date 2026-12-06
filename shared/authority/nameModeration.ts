@@ -9,7 +9,7 @@ import {
   RegExpMatcher,
   englishDataset,
   englishRecommendedTransformers,
-} from "npm:obscenity@0.4.6";
+} from "obscenity";
 import {
   ACCOUNT_USERNAME_MAX,
   ACCOUNT_USERNAME_MIN,
