@@ -67,6 +67,15 @@ export const NetOpcode = {
   ZombotsState: 45,
   /** Zombots E / right click (client → server). Same payload as Shoot. */
   Interact: 46,
+  /**
+   * Movement input as an unreliable datagram (client → Rust server only):
+   * one input frame plus 4-bit rolling jump / lunge edge counters. TS
+   * runtimes never advertise `inputDatagrams`; a 47 that reaches one is
+   * dropped and counted, never applied.
+   */
+  InputDg: 47,
+  /** Admin spectators only: every player's skill bar (Rust server → client). */
+  SpectatorSkills: 48,
 } as const;
 
 export type NetOpcode = (typeof NetOpcode)[keyof typeof NetOpcode];
@@ -119,6 +128,8 @@ export const OPCODE_BY_EVENT: Readonly<Record<string, NetOpcode>> = {
   botHeatmapTracking: NetOpcode.BotHeatmapTracking,
   zombotsState: NetOpcode.ZombotsState,
   interact: NetOpcode.Interact,
+  inputDg: NetOpcode.InputDg,
+  spectatorSkills: NetOpcode.SpectatorSkills,
 };
 
 const EVENT_BY_OPCODE: string[] = [];

@@ -40,6 +40,24 @@ export function decodeAuthJson(body: Uint8Array): Record<string, unknown> | null
   }
 }
 
+/**
+ * A refused join, sent as the only frame on the control stream before the
+ * server closes the session: `{"refused":"<JoinErrors code>"}`. A browser does
+ * not show a WebTransport close reason reliably, so the reason travels here.
+ * A game packet starts with `GAME_PROTO`, never `{`, so the two cannot be
+ * confused.
+ */
+export function encodeRefusalFrame(code: string): Uint8Array {
+  return encodeLengthPrefixed(textEncoder.encode(JSON.stringify({ refused: code })));
+}
+
+/** The `JoinErrors` code in a refusal frame body, else null. */
+export function decodeRefusalFrame(body: Uint8Array): string | null {
+  const parsed = decodeAuthJson(body);
+  const code = parsed?.refused;
+  return typeof code === "string" && code.length > 0 ? code : null;
+}
+
 export function encodeStreamGameFrame(
   event: string,
   payload?: unknown,

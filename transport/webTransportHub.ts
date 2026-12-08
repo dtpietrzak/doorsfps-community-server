@@ -1,6 +1,7 @@
 import {
   decodeGamePacket,
   encodeGamePacket,
+  encodeRefusalFrame,
 } from "../shared/net/index.ts";
 import type {
   ClientSession,
@@ -511,6 +512,9 @@ class WebTransportHubImpl implements WebTransportHub {
     if (this.authenticator) {
       const result = await this.authenticator(auth);
       if (!result.ok) {
+        await sendRefusal(control.writable, result.error);
+        // Closing now can drop the frame; the client closes once it reads it.
+        await Promise.race([transport.closed.catch(() => {}), sleep(2_000)]);
         try {
           transport.close();
         } catch {
@@ -564,6 +568,28 @@ class WebTransportHubImpl implements WebTransportHub {
       } catch {
         // ignore
       }
+    }
+  }
+}
+
+/** Write a refusal frame and wait (briefly) for it to be sent before the close. */
+async function sendRefusal(
+  writable: WritableStream<Uint8Array>,
+  code: string,
+): Promise<void> {
+  const writer = writable.getWriter();
+  try {
+    await Promise.race([
+      writer.write(encodeRefusalFrame(code)).then(() => writer.close()),
+      sleep(2_000),
+    ]);
+  } catch {
+    // client already gone
+  } finally {
+    try {
+      writer.releaseLock();
+    } catch {
+      // ignore
     }
   }
 }

@@ -322,15 +322,17 @@ Deno.test("8.6 interface: traversal names rejected; only blob module writes file
   const blobSrc = await Deno.readTextFile(
     new URL("./ReplayBlobStore.ts", import.meta.url),
   );
-  assertMatch(blobSrc, /Deno\.writeFileSync/);
-  assertMatch(blobSrc, /Deno\.renameSync/);
+  // The blob store writes through `node:fs` (or `Deno.*`): temp write, then rename.
+  assertMatch(blobSrc, /\bwriteFileSync\(/);
+  assertMatch(blobSrc, /\brenameSync\(/);
 
-  // Finalizer and serializer must not call Deno.write* directly.
+  // Finalizer and serializer must not write or rename files themselves,
+  // through `Deno.*` or `node:fs`.
   for (const file of ["./ReplayRecorder.ts", "./serializeReplaySession.ts"]) {
     const src = await Deno.readTextFile(new URL(file, import.meta.url));
     const code = src.replace(/\/\/.*$/gm, "");
-    assertEquals(/Deno\.write(?:File|TextFile)Sync/.test(code), false);
-    assertEquals(/Deno\.renameSync/.test(code), false);
+    assertEquals(/\b(?:writeFileSync|writeTextFileSync|writeFile|writeTextFile|renameSync|rename)\(/.test(code), false, file);
+    assertEquals(/from\s+["']node:fs(?:\/promises)?["']/.test(code), false, file);
   }
 
   // In-memory lifecycle refuses status=finalized via update (finalize is sole path).

@@ -30,9 +30,11 @@ export {
 export { sendGame } from "./send.ts";
 export {
   decodeAuthJson,
+  decodeRefusalFrame,
   decodeStreamGameFrame,
   encodeAuthFrame,
   encodeLengthPrefixed,
+  encodeRefusalFrame,
   encodeStreamGameFrame,
   StreamFrameReader,
   WEBTRANSPORT_MAX_FRAME_BYTES,

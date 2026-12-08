@@ -378,6 +378,12 @@ function bindPlayerHandlers(
     });
   });
 
+  // InputDg (47) is Rust-only. This runtime never advertises
+  // `inputDatagrams`, so one that arrives is dropped and counted.
+  session.on(NetEvents.InputDg, () => {
+    droppedInputDatagrams++;
+  });
+
   // Raid start gate: this client finished building the map.
   session.on(NetEvents.MapLoaded, () => {
     const id = playerIdFor();
@@ -466,6 +472,13 @@ function bindPlayerHandlers(
 }
 
 /** Wire auth and connect on the hub `start` just built. */
+let droppedInputDatagrams = 0;
+
+/** InputDg (47) packets this process dropped (TS never applies them). */
+export function droppedInputDatagramCount(): number {
+  return droppedInputDatagrams;
+}
+
 export function registerSessionEvents(
   hub: SessionHub,
   host: SessionEventHost,

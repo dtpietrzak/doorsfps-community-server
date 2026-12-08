@@ -1,6 +1,11 @@
 import { assert, assertEquals, assertLess } from "jsr:@std/assert@1";
 import { socketIoBinaryEventBytes, socketIoJsonEventBytes } from "./bytes.ts";
-import { decodeGamePacket, encodeGamePacket } from "./codec.ts";
+import {
+  decodeGamePacket,
+  encodeGamePacket,
+  inputDgEdgeFired,
+  packInputDgEdgeCounters,
+} from "./codec.ts";
 import { GAME_PROTO, isEmptyGameEvent, isGameEvent } from "./opcodes.ts";
 import { ZOMBOTS_TUNING } from "../zombots/zombotsTuning.ts";
 
@@ -854,4 +859,70 @@ Deno.test("player PF_EXT / flags2 carries overshield across packet types with ze
   assertEquals(snapBack.players[1]!.glitch, "revealed");
   assertEquals(snapBack.players[2]!.overshield, undefined);
   assertEquals(snapBack.players[2]!.glitch, "hidden");
+});
+
+Deno.test("InputDg (47) round-trips: frame plus both 4-bit edge counters", () => {
+  const buf = encodeGamePacket("inputDg", {
+    sequence: 42,
+    forward: true,
+    sprint: true,
+    yaw: 0.25,
+    pitch: -0.1,
+    jumpCounter: 3,
+    lungeCounter: 2,
+  });
+  assert(buf);
+  // header(4) + sequence(4) + keys(1) + yaw(2) + pitch(2) + counters(1)
+  assertEquals(buf.length, 14);
+  assertEquals(buf[1], 47);
+  assertEquals(buf[13], 0x23);
+  assertEquals(roundtrip("inputDg", {
+    sequence: 42,
+    forward: true,
+    sprint: true,
+    yaw: 0.25,
+    pitch: -0.1,
+    jumpCounter: 19, // wider than a nibble: only the low 4 bits travel
+    lungeCounter: 15,
+  }), {
+    sequence: 42,
+    forward: true,
+    backward: false,
+    left: false,
+    right: false,
+    jump: false,
+    sprint: true,
+    crouch: false,
+    meleeLunge: false,
+    yaw: 0.25,
+    pitch: -0.1,
+    jumpCounter: 3,
+    lungeCounter: 15,
+  });
+  // Counters are required: an InputDg without them is not encoded.
+  assertEquals(encodeGamePacket("inputDg", { sequence: 1, yaw: 0, pitch: 0 }), null);
+});
+
+Deno.test("InputDg edge rule: any counter change is exactly one edge", () => {
+  assertEquals(inputDgEdgeFired(3, 3), false);
+  assertEquals(inputDgEdgeFired(3, 4), true);
+  assertEquals(inputDgEdgeFired(15, 0), true); // wrap
+  assertEquals(inputDgEdgeFired(2, 12), true); // gap of more than 7
+  assertEquals(inputDgEdgeFired(0x13, 0x23), false); // low nibble only
+  assertEquals(packInputDgEdgeCounters(0x1b, 0x2c), 0xcb);
+});
+
+Deno.test("spectator skill bars match the Rust encoder's bytes", () => {
+  const payload = {
+    players: [{
+      id: "p1",
+      slots: [{ skill: "quick", state: "active" }, null],
+      used: "quick",
+    }],
+  };
+  assertEquals(
+    [...encodeGamePacket("spectatorSkills", payload)!],
+    [GAME_PROTO, 48, 0, 0, 1, 2, 112, 49, 2, 0, 1, 255, 4, 0],
+  );
+  assertEquals(roundtrip("spectatorSkills", payload), payload);
 });

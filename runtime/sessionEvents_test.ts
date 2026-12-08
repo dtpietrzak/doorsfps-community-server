@@ -32,6 +32,7 @@ import {
   stripComments,
 } from "./gameServerTestHarness.ts";
 import {
+  droppedInputDatagramCount,
   registerSessionEvents,
   type SeatedPlayer,
   type SessionEventHost,
@@ -528,4 +529,25 @@ Deno.test("session event source-scan: wiring delegates, handlers stay on one fil
   assertEquals(wiring.includes("registerSessionEvents("), true);
   assertEquals(wiring.includes("ingressMovementInput"), false);
   assertEquals(wiring.includes("session.on("), false);
+});
+
+Deno.test("an InputDg (47) is dropped and counted, never applied", () => {
+  const { host, trace } = recordingHost({ seatPlayer: () => seated() });
+  const wired = fakeHub();
+  registerSessionEvents(wired.hub, host);
+  const joiner = fakeSession("sock-dg", { playerName: "Ada" });
+  wired.members.push(joiner.session);
+  wired.connect(joiner.session);
+
+  const before = droppedInputDatagramCount();
+  joiner.ons.get(NetEvents.InputDg)?.({
+    sequence: 1,
+    forward: true,
+    yaw: 0,
+    pitch: 0,
+    jumpCounter: 1,
+    lungeCounter: 0,
+  });
+  assertEquals(droppedInputDatagramCount(), before + 1);
+  assertEquals(trace.handleInput, []);
 });

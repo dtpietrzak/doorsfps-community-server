@@ -3277,7 +3277,7 @@
         {
           "ammoInMag": 7,
           "chambered": true,
-          "spareClips": 10,
+          "spareClips": 14,
           "weaponId": 2
         }
       ],
@@ -3422,7 +3422,7 @@
         {
           "ammoInMag": 7,
           "chambered": true,
-          "spareClips": 10,
+          "spareClips": 14,
           "weaponId": 2
         }
       ],

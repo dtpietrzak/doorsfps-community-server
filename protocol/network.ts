@@ -1413,6 +1413,11 @@ export const NetEvents = {
    * The server picks a revive, a door buy or a rack take from its own pose.
    */
   Interact: "interact",
+  /**
+   * Client → Rust server movement datagram (opcode 47). TS runtimes do not
+   * advertise `inputDatagrams`, so they drop and count it (`sessionEvents`).
+   */
+  InputDg: "inputDg",
 } as const;
 
 /** Zombots interact request: the client's look, like a shot. */

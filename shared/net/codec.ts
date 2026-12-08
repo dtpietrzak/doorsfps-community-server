@@ -700,6 +700,43 @@ function writeInput(w: ByteWriter, payload: unknown): boolean {
   return true;
 }
 
+/** `InputDgPacket::pack_edge_counters`: jump in the low nibble, lunge high. */
+export function packInputDgEdgeCounters(jump: number, lunge: number): number {
+  return (jump & 0x0f) | ((lunge & 0x0f) << 4);
+}
+
+/**
+ * The receiver rule for an InputDg edge counter (Rust is the receiver):
+ * an edge fires when the 4-bit counter differs from the last one seen.
+ * Any advance fires exactly one edge, wrap included, so a gap of several
+ * lost datagrams (more than 7 included) is still one jump or lunge.
+ */
+export function inputDgEdgeFired(prev: number, next: number): boolean {
+  return ((prev ^ next) & 0x0f) !== 0;
+}
+
+/** Opcode 47, byte for byte `doors-net` `encode_input_dg`: frame + counters. */
+function writeInputDg(w: ByteWriter, payload: unknown): boolean {
+  const o = asRecord(payload);
+  if (
+    !isInputRecord(o) ||
+    typeof o.jumpCounter !== "number" ||
+    typeof o.lungeCounter !== "number"
+  ) {
+    return false;
+  }
+  writeHeader(w, NetOpcode.InputDg);
+  writeInputFrame(w, o);
+  w.u8(packInputDgEdgeCounters(o.jumpCounter, o.lungeCounter));
+  return true;
+}
+
+function readInputDg(r: ByteReader): unknown {
+  const frame = readInputFrame(r);
+  const counters = r.u8();
+  return { ...frame, jumpCounter: counters & 0x0f, lungeCounter: counters >> 4 };
+}
+
 function readInput(r: ByteReader, flags: number): unknown {
   if ((flags & INPUT_FLAG_BUNDLED) !== 0) {
     const count = Math.min(INPUT_BUNDLE_MAX_FRAMES, flags & 0xff);
@@ -1952,6 +1989,8 @@ function encodeBody(w: ByteWriter, opcode: NetOpcode, payload: unknown): boolean
   switch (opcode) {
     case NetOpcode.Input:
       return writeInput(w, payload);
+    case NetOpcode.InputDg:
+      return writeInputDg(w, payload);
     case NetOpcode.Shoot:
       return writeShoot(w, payload);
     case NetOpcode.Melee:
@@ -2140,6 +2179,8 @@ function encodeBody(w: ByteWriter, opcode: NetOpcode, payload: unknown): boolean
       writeRebalanceState(w, o);
       return true;
     }
+    case NetOpcode.SpectatorSkills:
+      return writeSpectatorSkills(w, payload);
     case NetOpcode.Score:
       return writeScore(w, payload);
     case NetOpcode.GameOver:
@@ -2194,6 +2235,8 @@ function decodeBody(
   switch (opcode) {
     case NetOpcode.Input:
       return readInput(r, flags);
+    case NetOpcode.InputDg:
+      return readInputDg(r);
     case NetOpcode.Shoot:
       return readShoot(r, flags);
     case NetOpcode.Melee:
@@ -2291,6 +2334,8 @@ function decodeBody(
     }
     case NetOpcode.TeamRebalanceVoteState:
       return readRebalanceState(r);
+    case NetOpcode.SpectatorSkills:
+      return readSpectatorSkills(r);
     case NetOpcode.Score:
       return readScore(r, flags);
     case NetOpcode.GameOver:
@@ -2319,6 +2364,51 @@ function decodeBody(
     default:
       return null;
   }
+}
+
+/** Wire order of the `SPEC_SKILL_*` bytes (`doors-net` events.rs). */
+const SPECTATOR_SKILL_STATES = [
+  "ready",
+  "active",
+  "spent",
+  "dimmed",
+  "locked",
+] as const;
+
+function writeSpectatorSkills(w: ByteWriter, payload: unknown): boolean {
+  const players = asRecord(payload)?.players;
+  if (!Array.isArray(players)) return false;
+  writeHeader(w, NetOpcode.SpectatorSkills);
+  w.u8(Math.min(255, players.length));
+  for (const row of players.slice(0, 255)) {
+    w.str8(row.id);
+    w.u8(Math.min(255, row.slots.length));
+    for (const slot of row.slots.slice(0, 255)) {
+      w.u8(skillToIndex(slot?.skill));
+      const state = SPECTATOR_SKILL_STATES.indexOf(slot?.state ?? "locked");
+      w.u8(Math.max(0, state));
+    }
+    w.u8(skillToIndex(row.used));
+  }
+  return true;
+}
+
+function readSpectatorSkills(r: ByteReader): Record<string, unknown> {
+  const players = [];
+  const n = r.u8();
+  for (let i = 0; i < n && r.ok; i++) {
+    const id = r.str8();
+    const slots = [];
+    const count = r.u8();
+    for (let s = 0; s < count; s++) {
+      const skill = indexToSkill(r.u8());
+      const state = SPECTATOR_SKILL_STATES[r.u8()] ?? "locked";
+      slots.push(skill ? { skill, state } : null);
+    }
+    const used = indexToSkill(r.u8());
+    players.push(used ? { id, slots, used } : { id, slots });
+  }
+  return { players };
 }
 
 /** Encode a named gameplay event. Returns null if the event/payload is not encodable. */
