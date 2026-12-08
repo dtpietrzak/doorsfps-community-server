@@ -1,2 +1,2 @@
 /** Server build version. Written by scripts/bump-version.ts; do not hand-edit. */
-export const SERVER_VERSION = "26.12.13";
+export const SERVER_VERSION = "26.12.14";
