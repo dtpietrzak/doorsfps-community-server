@@ -1,0 +1,17 @@
+[package]
+name = "doors-bot-builtin"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+doors-math = { path = "../doors-math" }
+doors-world = { path = "../doors-world" }
+doors-sim = { path = "../doors-sim" }
+doors-bot-protocol = { path = "../doors-bot-protocol" }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+doors-test-assets = { path = "../doors-test-assets" }

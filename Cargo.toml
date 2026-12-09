@@ -1,0 +1,52 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/doors-math",
+    "crates/doors-world",
+    "crates/doors-net",
+    "crates/doors-sim",
+    "crates/doors-bot-protocol",
+    "crates/doors-bot-builtin",
+    "crates/doors-server",
+    "crates/doors-wasm",
+    "crates/doors-test-assets",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+axum = { version = "0.8", features = ["ws"] }
+base64 = "0.22"
+crossbeam-channel = "0.5"
+ed25519-dalek = "2"
+libm = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal", "fs"] }
+wtransport = "0.6"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+# Ports of TS guards like `if (!(x > 0))` keep that form on purpose: NaN takes
+# the "not greater" branch, exactly as in TS. `x <= 0.0` would not.
+neg_cmp_op_on_partial_ord = "allow"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

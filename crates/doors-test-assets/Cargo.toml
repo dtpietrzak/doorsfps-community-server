@@ -1,0 +1,11 @@
+[package]
+name = "doors-test-assets"
+description = "Finds the maps, replay fixtures and example bots the tests read, in either repo layout"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

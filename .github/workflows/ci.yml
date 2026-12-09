@@ -1,10 +1,10 @@
-# Runs in the public repo only. In the private monorepo this file sits under
-# server-community/ and GitHub ignores it.
-name: ci
+# Build, test and lint the whole workspace on every push and pull request.
+# The bot-protocol tests run both example brains (examples/bots/), so this
+# needs Python 3, Node 24+ and Deno next to the Rust toolchain.
+name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 jobs:
@@ -12,16 +12,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm ci --no-audit --no-fund
-      - run: npm ci --no-audit --no-fund && npm run build
-        working-directory: bots/spec
-      - run: deno task types
-      - run: deno task lint
-      - run: deno task check:imports
-      - run: deno task test
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      # rust-toolchain.toml picks the channel, components and targets.
+      - run: rustup show
+      - run: cargo build --workspace --release
+      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets -- -D warnings
