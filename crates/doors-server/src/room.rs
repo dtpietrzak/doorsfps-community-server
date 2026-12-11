@@ -12,7 +12,8 @@ use crate::host_channel::{DirectorToHost, HostToDirector, PoolIdentity, RoomHost
 use crate::bot_worker::{BotThinkStatus, BotWorkerHandle};
 use crate::host_metrics::HostResourceObservation;
 use crate::tick_timing::{TickPhaseTimes, TickTiming, TickTimingStatus};
-use crate::dynamic_arena::{ArenaPlayer, BotDifficulty, DynamicArenaDirector, enemy_door_target};
+use crate::arena_log::ArenaStatus;
+use crate::dynamic_arena::{ArenaPlayer, TraceCtx, BotDifficulty, DynamicArenaDirector, enemy_door_target};
 use crate::heatmaps::{HEATMAP_CELL_SIZE, HeatmapRuntimeStats, HeatmapTracker};
 use crate::match_reports::{
     AbandonHuman, AbandonLeaver, AbandonReportInput, AuthorityReporter, MatchReportActor,
@@ -230,6 +231,9 @@ pub struct RoomStatus {
     pub host: Option<HostResourceObservation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub web_transport: Option<WebTransportStatus>,
+    /// Arena bot adaptation log. Not on `/api/status`; `/api/arena` serves it.
+    #[serde(skip)]
+    pub arena: Option<Arc<ArenaStatus>>,
 }
 
 /// A join's answer: the Welcome packet, or the `JoinErrors` code the room
@@ -531,7 +535,9 @@ impl Lifecycle {
             reporter: AuthorityReporter::new(authority),
             replay,
             arena: (!matches!(config.mode_id.as_str(), "raid" | "zombots" | "ranked"))
-                .then(|| DynamicArenaDirector::new(config.bot_difficulty)),
+                .then(|| {
+                    DynamicArenaDirector::new(config.bot_difficulty).with_mode_id(config.mode_id.clone())
+                }),
             bot_difficulty: config.bot_difficulty,
             rng: MapPickRng::from_clock(),
         }
@@ -973,6 +979,7 @@ impl RunningRoom {
             heatmap: None,
             host: None,
             web_transport: None,
+            arena: None,
         };
         let (status_tx, status_rx) = watch::channel(init_status);
         let stop = Arc::new(AtomicBool::new(false));
@@ -2734,6 +2741,7 @@ fn run_room_loop(
                             pm.match_over,
                             pm.doors_open,
                             Some(doors),
+                            Some(pm.match_seconds_remaining(tick)),
                         );
                     }
                     let input = build_think_batch(
@@ -2746,6 +2754,22 @@ fn run_room_loop(
                         shard,
                     );
                     worker.submit_think(input);
+                }
+                if let Some(arena) = &mut life.arena {
+                    arena.record_tick(
+                        &TraceCtx {
+                            tick,
+                            tick_hz: TICK_HZ,
+                            match_id: &life.runtime_match_id,
+                            map: &pm.collision.map.name,
+                            now_ms: now_epoch_ms() as i64,
+                            voided: pm.is_live_match_voided(),
+                        },
+                        || pm.players.iter().map(ArenaPlayer::from_player).collect(),
+                        f64::from(pm.score_a),
+                        f64::from(pm.score_b),
+                        pm.match_over,
+                    );
                 }
                 phase_times.bots += think_started.elapsed();
             }));
@@ -2913,6 +2937,7 @@ fn run_room_loop(
                     heatmap: Some(life.heatmaps.get_runtime_stats(Some(pm.match_phase()))),
                     host: None,
                     web_transport: None,
+                    arena: life.arena.as_ref().map(|a| Arc::new(a.status())),
                 });
             }
 
@@ -3357,7 +3382,7 @@ fn quantize_vel(n: f64) -> f64 {
     js_round(n * 100.0) / 100.0
 }
 
-/// Mirror of `Player.toSnapshot(tick, mode)` in `server-community/players/Player.ts`.
+/// Mirror of `Player.toSnapshot(tick, mode)` in `shared/players/Player.ts`.
 pub fn player_to_wire(p: &Player, tick: u32, mode: WirePlayerMode, map: &DoorsMap) -> WirePlayer {
     let motion = mode == WirePlayerMode::Motion;
     let q_pos = |n: f64| if motion { quantize_pos(n) } else { n };
@@ -3533,7 +3558,7 @@ pub fn player_to_wire(p: &Player, tick: u32, mode: WirePlayerMode, map: &DoorsMa
     }
 }
 
-/// Encode a `GAME_PROTO = 7` `Welcome` packet matching `server-community/shared/net/codec.ts`
+/// Encode a `GAME_PROTO = 7` `Welcome` packet matching `shared/net/codec.ts`
 /// and TS `GameServer.welcomePayload`.
 pub fn encode_welcome(
     pm: &PlayerManager,
@@ -3725,7 +3750,7 @@ fn unicast_event(sessions: &Sessions, player_id: &str, bytes: Vec<u8>) {
     }
 }
 
-/// `CONNECTION_ISSUE_TIMEOUT_MS` (`server-community/shared/sim/game.ts`).
+/// `CONNECTION_ISSUE_TIMEOUT_MS` (`shared/sim/game.ts`).
 pub const CONNECTION_ISSUE_TIMEOUT_SECONDS: u8 = 30;
 const CONNECTION_ISSUE_TIMEOUT_TICKS: u32 = CONNECTION_ISSUE_TIMEOUT_SECONDS as u32 * TICK_HZ;
 

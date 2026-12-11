@@ -1,4 +1,4 @@
-//! Authoritative player/entity state matching `server-community/players/Player.ts`.
+//! Authoritative player/entity state matching `shared/players/Player.ts`.
 
 use crate::balance::{BalanceState, balance_on_death, balance_on_kill, overshield_on_spawn};
 use crate::combat::{AimMovementState, PingFilter, PoseHistory, PoseSample};
@@ -61,7 +61,7 @@ pub struct DamageRoll {
     pub critical: bool,
 }
 
-/// Matches `rollDamageVariation` in `server-community/shared/sim/game.ts`.
+/// Matches `rollDamageVariation` in `shared/sim/game.ts`.
 pub fn roll_damage_variation(base_damage: f64, random_sample: f64) -> DamageRoll {
     let base = if base_damage.is_finite() {
         max(0.0, round(base_damage)) as i32
@@ -135,7 +135,7 @@ impl Default for PlayerEquipment {
     }
 }
 
-/// Why a tick selected its input (mirrors `server-community/players/tickAssociation.ts`).
+/// Why a tick selected its input (mirrors `shared/players/tickAssociation.ts`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TickAssociationKind {

@@ -1,4 +1,4 @@
-//! Binary map encoder/decoder matching `server-community/shared/net/mapBin.ts` byte-for-byte.
+//! Binary map encoder/decoder matching `shared/net/mapBin.ts` byte-for-byte.
 
 use crate::bytes::{ByteReader, ByteWriter};
 use doors_world::{

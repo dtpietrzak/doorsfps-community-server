@@ -1,4 +1,4 @@
-//! Wire catalog indices matching `server-community/shared/net/catalog.ts`.
+//! Wire catalog indices matching `shared/net/catalog.ts`.
 
 pub const CATALOG_NONE: u8 = 255;
 

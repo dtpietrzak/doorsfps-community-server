@@ -1,6 +1,6 @@
 //! Authoritative checkpoint capture and `fnv1a64` digest.
 //!
-//! The oracle is `server-community/replay/authoritativeCheckpoint.ts` and
+//! The oracle is `shared/replay/authoritativeCheckpoint.ts` and
 //! `replayStateHash.ts`. Object keys are sorted. `-0` and `0` stay distinct.
 //! A shell gun's `chambered: true` and a null shell timer are dropped by the
 //! hasher, matching `weaponForHash` / `playerForHash`.

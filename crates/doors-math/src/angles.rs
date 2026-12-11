@@ -1,4 +1,4 @@
-//! Fast angle & trig helpers matching `server-community/shared/math/angles.ts`.
+//! Fast angle & trig helpers matching `shared/math/angles.ts`.
 
 use crate::constants::{HALF_PI, PI, TWO_PI};
 

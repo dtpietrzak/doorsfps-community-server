@@ -1,4 +1,4 @@
-//! Exponential decay helpers matching `server-community/shared/math/decay.ts`.
+//! Exponential decay helpers matching `shared/math/decay.ts`.
 
 use crate::scalar::clamp01;
 

@@ -1,7 +1,7 @@
 //! Co-op raid wave policy.
 //!
 //! Port of `server-community/raid/RaidMatch.ts` and the constants it reads
-//! from `server-community/shared/campaign/raids.ts`. Which raids exist (maps,
+//! from `shared/campaign/raids.ts`. Which raids exist (maps,
 //! rounds, encounters) is a [`RaidCatalog`] the host supplies. The room owns
 //! bots, maps, and packets. This module only decides waves, win, and fail.
 

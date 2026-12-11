@@ -1,4 +1,4 @@
-//! Port of `server-community/shared/world/yawPole.ts`: shared yaw-pole target
+//! Port of `shared/world/yawPole.ts`: shared yaw-pole target
 //! selection (client blue guide + bot brain). Bit-for-bit with TS: same float
 //! op order, stable sorts, insertion-ordered key maps.
 

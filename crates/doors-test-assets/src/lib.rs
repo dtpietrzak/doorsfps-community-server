@@ -12,10 +12,10 @@ use std::path::{Path, PathBuf};
 type Layouts = &'static [&'static str];
 
 const MAPS: Layouts = &["maps"];
-const DEFAULT_CONFIG: Layouts = &["", "server-community"];
+const DEFAULT_CONFIG: Layouts = &["", "engine/public"];
 const REPLAY_REGRESSION: Layouts = &[
     "fixtures/replay/regression",
-    "server-community/replay/fixtures/regression",
+    "engine/tests/fixtures/regression",
 ];
 const EXAMPLE_BOTS: Layouts = &["examples/bots", "engine/public/examples/bots"];
 

@@ -1,4 +1,4 @@
-//! Spatial-grid wall & perimeter collision matching `server-community/world/MapCollision.ts`.
+//! Spatial-grid wall & perimeter collision matching `shared/world/MapCollision.ts`.
 //!
 //! All query methods (`resolve_position`, `raycast_solid`, `classify_probe`, etc.) take `&self`
 //! with zero heap allocation using a stack bitset, so one `Arc<MapCollision>` can be shared

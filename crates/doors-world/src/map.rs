@@ -1,4 +1,4 @@
-//! Doors map schema and JSON loader matching `server-community/world/map.ts` and `gunRacks.ts`.
+//! Doors map schema and JSON loader matching `shared/world/map.ts` and `gunRacks.ts`.
 
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};

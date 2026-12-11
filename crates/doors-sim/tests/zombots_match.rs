@@ -1,5 +1,5 @@
 //! Zombots wave plan and match intents. Counterpart of
-//! `server-community/shared/zombots/ZombotsMatch_test.ts`.
+//! `shared/zombots/ZombotsMatch_test.ts`.
 
 use doors_sim::zombots::{
     Xz, ZOMBOTS_PARTY_MIN_PLAYERS, ZOMBOTS_TUNING, ZombotsEvent, ZombotsIntent, ZombotsMatch,

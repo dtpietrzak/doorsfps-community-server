@@ -2,8 +2,8 @@
 //!
 //! Mirrors TS `server-community/runtime/joinAuth.ts`,
 //! `server-community/authority/openAdmission.ts`,
-//! `server-community/authority/rankedAuth.ts`, and
-//! `server-community/shared/authority/authorityTokens.ts`.
+//! `shared/authority/rankedAuth.ts`, and
+//! `shared/authority/authorityTokens.ts`.
 //!
 //! ## Scope of `jti` anti-replay stores
 //!
@@ -29,7 +29,7 @@ const ED25519_SPKI_PREFIX: [u8; 12] = [
     0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
 ];
 
-/// Wire/handshake join rejection codes (`server-community/shared/sim/game.ts` `JoinErrors`).
+/// Wire/handshake join rejection codes (`shared/sim/game.ts` `JoinErrors`).
 pub mod join_errors {
     pub const NAME_REQUIRED: &str = "NAME_REQUIRED";
     pub const NAME_INVALID: &str = "NAME_INVALID";

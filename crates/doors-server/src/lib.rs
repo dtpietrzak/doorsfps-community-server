@@ -12,6 +12,7 @@ pub mod bot_worker;
 pub mod community;
 pub mod brain_router;
 pub mod config;
+pub mod arena_log;
 pub mod dynamic_arena;
 pub mod heatmaps;
 pub mod lifecycle;

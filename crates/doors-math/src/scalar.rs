@@ -1,4 +1,4 @@
-//! Scalar helpers matching `server-community/shared/math/scalar.ts`.
+//! Scalar helpers matching `shared/math/scalar.ts`.
 
 const LN2: f64 = core::f64::consts::LN_2;
 const INV_3: f64 = 1.0 / 3.0;

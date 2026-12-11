@@ -1,5 +1,5 @@
-//! Replay v1 data types mirroring `server-community/shared/sim/authoritativeEvent.ts`,
-//! `server-community/shared/replay/matchMetadata.ts`, `recordedInitialState.ts`,
+//! Replay v1 data types mirroring `shared/sim/authoritativeEvent.ts`,
+//! `shared/replay/matchMetadata.ts`, `recordedInitialState.ts`,
 //! `recordedTickInputs.ts`, and `recordedTickEvents.ts`.
 
 use doors_net::GAME_PROTO;

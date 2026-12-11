@@ -1,4 +1,4 @@
-//! Shared angle and numeric constants matching `server-community/shared/math/constants.ts`.
+//! Shared angle and numeric constants matching `shared/math/constants.ts`.
 
 pub const PI: f64 = core::f64::consts::PI;
 pub const TWO_PI: f64 = core::f64::consts::TAU;

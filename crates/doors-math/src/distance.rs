@@ -1,4 +1,4 @@
-//! Distance and normalization helpers matching `server-community/shared/math/distance.ts`.
+//! Distance and normalization helpers matching `shared/math/distance.ts`.
 
 use crate::scalar::{abs, max, min};
 

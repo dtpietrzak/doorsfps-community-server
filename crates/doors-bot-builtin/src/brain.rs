@@ -1,5 +1,6 @@
 //! Port of `pipeline/brain.ts`: ctor knob normalization + the think pipeline.
 
+use crate::combat_delay as cd;
 use std::borrow::Cow;
 
 use crate::config::{BotBrainConfig, RangeTactics};
@@ -227,10 +228,10 @@ impl BotBrain {
         let ready = run_stuck_w_turn_step(&ctx, ready, state, rng);
 
         let combat_delay_ms = max(0.0, fz(view.combat_delay_ms.unwrap_or(0.0)));
-        let look_base = self.look_reaction_base_ms + combat_delay_ms * 0.5;
+        let look_base = self.look_reaction_base_ms + combat_delay_ms * cd::LOOK_REACTION_FACTOR;
         let mut aim = self.look_aim;
         if combat_delay_ms > 0.0 && (aim.fitts_a_sec > 0.0 || aim.fitts_b_sec > 0.0) {
-            let s = clamp(1.0 + combat_delay_ms * (1.0 / 550.0), 1.0, 2.6);
+            let s = clamp(1.0 + combat_delay_ms * (1.0 / cd::AIM_SLOW_DIVISOR_MS), 1.0, cd::AIM_SLOW_MAX_SCALE);
             aim.fitts_a_sec *= s;
             aim.fitts_b_sec *= s;
             aim.correction_delay_ms *= s;
@@ -259,11 +260,11 @@ impl BotBrain {
             &ClickKnobs {
                 range_tactics: self.range_tactics,
                 shoot_aim_half_angle_rad: self.shoot_aim_half_angle_rad,
-                reaction_base_ms: self.reaction_base_ms + combat_delay_ms,
+                reaction_base_ms: self.reaction_base_ms + combat_delay_ms * cd::REACTION_FACTOR,
                 reaction_variance_ms: self.reaction_variance_ms,
-                shot_interval_ms: self.shot_interval_ms + combat_delay_ms * 0.5,
+                shot_interval_ms: self.shot_interval_ms + combat_delay_ms * cd::SHOT_INTERVAL_FACTOR,
                 click_cadence_ms: self.click_cadence_ms,
-                click_settle_ms: self.click_settle_ms + combat_delay_ms * 0.25,
+                click_settle_ms: self.click_settle_ms + combat_delay_ms * cd::CLICK_SETTLE_FACTOR,
                 hit_chance: self.hit_chance,
             },
             rng,

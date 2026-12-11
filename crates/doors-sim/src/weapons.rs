@@ -1,5 +1,5 @@
 //! Weapon definitions, falloff, shell reload, and aim spread tables
-//! matching `server-community/shared/sim/weapons.ts`.
+//! matching `shared/sim/weapons.ts`.
 
 pub const WEAPON_PISTOL: u8 = 0;
 pub const WEAPON_RIFLE: u8 = 1;

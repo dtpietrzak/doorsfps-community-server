@@ -1,4 +1,4 @@
-//! Player-player body cylinder clip matching `server-community/shared/sim/playerClip.ts`.
+//! Player-player body cylinder clip matching `shared/sim/playerClip.ts`.
 
 use crate::constants::{
     MOVE_CROUCH_COLLISION_H, MOVE_CROUCH_EYE, MOVE_STAND_EYE, move_collision_height,

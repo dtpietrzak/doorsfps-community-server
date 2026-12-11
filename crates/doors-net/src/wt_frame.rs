@@ -1,4 +1,4 @@
-//! Length-prefixed stream framing matching `server-community/shared/net/wtFrame.ts`.
+//! Length-prefixed stream framing matching `shared/net/wtFrame.ts`.
 
 pub const WEBTRANSPORT_PATH: &str = "/wt";
 pub const WEBTRANSPORT_MAX_FRAME_BYTES: usize = 64 * 1024;

@@ -1,5 +1,6 @@
 //! Port of `thoughts/publicLook.ts` (instant look for the built-in brain).
 
+use crate::combat_delay as cd;
 use super::ThinkCtx;
 use crate::rng::BotRng;
 use crate::state::BotBrainState;
@@ -126,7 +127,11 @@ pub fn run_public_look_step(
     };
     let slew_capped = combat_locked && combat_delay_ms > 0.0;
     let max_turn = if slew_capped {
-        clamp(10.0 / (1.0 + combat_delay_ms * (1.0 / 300.0)), 2.0, 10.0) / TICK_HZ
+        clamp(
+            cd::SLEW_MAX_RAD_PER_SEC / (1.0 + combat_delay_ms * (1.0 / cd::SLEW_DIVISOR_MS)),
+            cd::SLEW_MIN_RAD_PER_SEC,
+            cd::SLEW_MAX_RAD_PER_SEC,
+        ) / TICK_HZ
     } else {
         f64::INFINITY
     };

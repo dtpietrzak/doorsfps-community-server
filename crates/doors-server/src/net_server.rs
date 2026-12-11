@@ -228,6 +228,8 @@ pub fn build_http_ws_router(registry: RoomRegistry) -> Router {
     Router::new()
         .route("/api/status", get(default_status))
         .route("/api/r/{slot}/status", get(slot_status))
+        .route("/api/arena", get(default_arena))
+        .route("/api/r/{slot}/arena", get(slot_arena))
         .route("/ws", get(default_ws))
         .route("/ws/r/{slot}", get(slot_ws))
         .with_state(registry)
@@ -237,6 +239,7 @@ pub fn build_http_ws_router(registry: RoomRegistry) -> Router {
 pub fn build_slot_http_ws_router(registry: RoomRegistry, slot: String) -> Router {
     Router::new()
         .route("/api/status", get(pinned_slot_status))
+        .route("/api/arena", get(pinned_slot_arena))
         .route("/ws", get(pinned_slot_ws))
         .with_state((registry, slot))
 }
@@ -248,6 +251,45 @@ fn status_json_response(status: RoomStatus) -> axum::response::Response {
         Json(status),
     )
         .into_response()
+}
+
+/// Arena bot knobs, live adaptation and match history (`enabled: false`
+/// outside arena modes).
+fn arena_json_response(status: RoomStatus) -> axum::response::Response {
+    let body = match &status.arena {
+        Some(a) => serde_json::json!({ "enabled": true, "arena": &**a }),
+        None => serde_json::json!({ "enabled": false }),
+    };
+    (
+        StatusCode::OK,
+        [
+            (axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+            (axum::http::header::CACHE_CONTROL, "no-store"),
+        ],
+        Json(body),
+    )
+        .into_response()
+}
+
+async fn default_arena(State(reg): State<RoomRegistry>) -> impl IntoResponse {
+    match reg.get_default() {
+        Some(room) => arena_json_response(room.status()),
+        None => (StatusCode::NOT_FOUND, "no default room").into_response(),
+    }
+}
+
+async fn slot_arena(State(reg): State<RoomRegistry>, Path(slot): Path<String>) -> impl IntoResponse {
+    match reg.get(&slot) {
+        Some(room) => arena_json_response(room.status()),
+        None => (StatusCode::NOT_FOUND, "room not found").into_response(),
+    }
+}
+
+async fn pinned_slot_arena(State((reg, slot)): State<(RoomRegistry, String)>) -> impl IntoResponse {
+    match reg.get(&slot) {
+        Some(room) => arena_json_response(room.status()),
+        None => (StatusCode::NOT_FOUND, "room not found").into_response(),
+    }
 }
 
 async fn default_status(State(reg): State<RoomRegistry>) -> impl IntoResponse {

@@ -1,4 +1,4 @@
-//! Little-endian binary reader/writer matching `server-community/shared/net/bytes.ts`.
+//! Little-endian binary reader/writer matching `shared/net/bytes.ts`.
 
 #[derive(Debug, Clone, Default)]
 pub struct ByteWriter {

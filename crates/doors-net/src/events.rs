@@ -1,5 +1,5 @@
 //! Server->client event encoders and client->server control decoders matching
-//! `server-community/shared/net/codec.ts` byte-for-byte.
+//! `shared/net/codec.ts` byte-for-byte.
 
 use crate::bytes::{ByteReader, ByteWriter};
 use crate::catalog::{index_to_skill, skill_to_index};

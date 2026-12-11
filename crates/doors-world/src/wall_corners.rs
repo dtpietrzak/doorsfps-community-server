@@ -1,4 +1,4 @@
-//! Port of `server-community/shared/world/wallCorners.ts` (door yaw dots,
+//! Port of `shared/world/wallCorners.ts` (door yaw dots,
 //! door line, stored-corner resolution).
 //!
 //! `computeWallCorners` / `mapClosureGaps` recompute corners from walls (bot

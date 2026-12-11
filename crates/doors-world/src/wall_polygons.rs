@@ -1,4 +1,4 @@
-//! Port of `server-community/shared/world/wallPolygons.ts` (closed wall faces)
+//! Port of `shared/world/wallPolygons.ts` (closed wall faces)
 //! plus the planar helpers `wallCorners.ts` duplicates. JS `Map`/`Set`
 //! insertion order is replicated with [`InsertionMap`].
 

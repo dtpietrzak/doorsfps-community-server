@@ -1,4 +1,4 @@
-//! Combat half of `server-community/shared/sim/skills.ts` and `abilities.ts`.
+//! Combat half of `shared/sim/skills.ts` and `abilities.ts`.
 //! Coin costs, blurbs, glyphs, and the shop tree stay out of the sim.
 
 use crate::constants::TICK_HZ;

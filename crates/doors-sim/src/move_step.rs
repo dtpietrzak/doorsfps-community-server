@@ -1,4 +1,4 @@
-//! Deterministic 60 Hz movement step matching `server-community/shared/sim/moveStep.ts`.
+//! Deterministic 60 Hz movement step matching `shared/sim/moveStep.ts`.
 
 use crate::constants::{
     CROUCH_HOLD_TICKS, DT, MELEE_LUNGE_DURATION_S, MOVE_GRAVITY, MOVE_JUMP_VELOCITY,

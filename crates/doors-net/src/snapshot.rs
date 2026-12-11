@@ -1,5 +1,5 @@
 //! Full `GAME_PROTO = 7` `WirePlayer`, `Snapshot`, and `Welcome` encoders matching
-//! `server-community/shared/net/codec.ts` field-for-field and flag-for-flag.
+//! `shared/net/codec.ts` field-for-field and flag-for-flag.
 
 use crate::bytes::{ByteWriter, clamp_int, js_round, to_centi_i16, to_milli_i16, to_milli_i32};
 use crate::catalog::{product_to_index, rank_to_index, skill_to_index};
@@ -181,7 +181,7 @@ pub struct WirePlayer {
     pub window_crawl_progress: Option<f64>,
 }
 
-/// Mirror of `writePlayer` in `server-community/shared/net/codec.ts`.
+/// Mirror of `writePlayer` in `shared/net/codec.ts`.
 pub fn write_player(w: &mut ByteWriter, p: &WirePlayer) {
     let full = p.name.is_some();
     let mut flags = 0u32;

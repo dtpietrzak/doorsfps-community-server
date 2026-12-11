@@ -1,4 +1,4 @@
-//! Gameplay binary protocol opcodes matching `server-community/shared/net/opcodes.ts`.
+//! Gameplay binary protocol opcodes matching `shared/net/opcodes.ts`.
 
 pub const GAME_PROTO: u8 = 7;
 

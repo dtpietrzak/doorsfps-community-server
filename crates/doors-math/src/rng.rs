@@ -1,4 +1,4 @@
-//! Deterministic xorshift32 simulation RNG matching `server-community/shared/sim/simRng.ts`.
+//! Deterministic xorshift32 simulation RNG matching `shared/sim/simRng.ts`.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SimRngDomain {

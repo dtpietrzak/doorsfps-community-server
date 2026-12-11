@@ -51,6 +51,27 @@ const DEPTH_NONE_P: f64 = 0.2;
 const DEPTH_DUTY_MIN: f64 = 0.2;
 const DEPTH_DUTY_MAX: f64 = 0.45;
 const DOOR_AGGRESSION_SUPPRESS_BACKWARD: f64 = 0.5;
+
+/// Door push idea 2 (shoot on the move): a pushed capture bot within this
+/// distance (m) of the enemy door, doors open, keeps walking at the door
+/// while it fires instead of stopping for the duel.
+pub const PUSH_FIRE_ON_MOVE_DOOR_RADIUS: f64 = 12.0;
+
+/// Does a pushed capture bot fire on the move here?
+pub fn push_fires_on_move(push: f64, doors_open: bool, dist_to_enemy_door: f64) -> bool {
+    push.is_finite()
+        && push > 0.0
+        && doors_open
+        && dist_to_enemy_door.is_finite()
+        && dist_to_enemy_door <= PUSH_FIRE_ON_MOVE_DOOR_RADIUS
+}
+
+/// Stand-ground chance under push: scaled down by the push, so a full push
+/// (Terminal, two doors down or all-in) never stops to duel.
+pub fn pushed_stand_ground_chance(chance: f64, push: f64) -> f64 {
+    let p = if push.is_finite() { push.clamp(0.0, 1.0) } else { 0.0 };
+    chance * (1.0 - p)
+}
 pub const HUNT_ACQUIRE_FOV_SCALE: f64 = 1.35;
 
 fn threat_shooting_ticks() -> f64 {
@@ -997,6 +1018,36 @@ pub fn run_target_enemy_step(
     );
     let no_combat_adad = camp_planted || me.is_agent;
     let perc = ctx.perception.as_ref();
+    let push = view.capture_push();
+    let fire_on_move = !me.is_agent
+        && !camp_planted
+        && !mobility_blocks_still
+        && push_fires_on_move(
+            push,
+            view.doors_open,
+            perc.map_or_else(
+                || {
+                    let d = enemy_door_target(view.map, me.team);
+                    distance2(d.x - me.x, d.z - me.z)
+                },
+                |p| p.dist_to_enemy_door,
+            ),
+        );
+    let stand_ground_chance = if fire_on_move {
+        pushed_stand_ground_chance(biased.stand_ground_chance, push)
+    } else {
+        biased.stand_ground_chance
+    };
+    let door_aggression = if fire_on_move {
+        max(biased.door_aggression, DOOR_AGGRESSION_SUPPRESS_BACKWARD)
+    } else {
+        biased.door_aggression
+    };
+    // A lock that rolled stand-ground before the bot got this close drops it
+    // once the push rules standing out.
+    if fire_on_move && stand_ground_chance <= 0.0 {
+        bag.target_enemy_stand_ground = false;
+    }
     let pool: Vec<&Player> = match perc {
         Some(p) => p.sensed_hostiles.iter().map(|h| h.player).collect(),
         None => view.players.iter().collect(),
@@ -1021,13 +1072,15 @@ pub fn run_target_enemy_step(
         ctx,
         world_move_yaw,
         bag,
-        biased.stand_ground_chance,
+        stand_ground_chance,
         strafe,
-        biased.door_aggression,
+        door_aggression,
         k.min_separation,
         &o,
         &pool,
-        k.range_tactics.filter(|_| !no_combat_adad && !mobility_blocks_still),
+        // Range tactics hold ground at medium / far (and stop to shoot); a
+        // bot firing on the move skips them.
+        k.range_tactics.filter(|_| !no_combat_adad && !mobility_blocks_still && !fire_on_move),
         rng,
     );
 
@@ -1059,4 +1112,28 @@ pub fn run_target_enemy_step(
     let weapon = pick_bot_weapon_switch(me, lock_dist);
     let reload = if wants_bot_reload(me, combat.is_none()) { Some(true) } else { None };
     AfterTargetDecision { nav: prior, combat, weapon, reload, sprint: false }
+}
+
+#[cfg(test)]
+mod push_fire_tests {
+    use super::*;
+
+    #[test]
+    fn fires_on_move_only_pushed_open_and_near() {
+        assert!(push_fires_on_move(0.6, true, 5.0));
+        assert!(push_fires_on_move(0.3, true, PUSH_FIRE_ON_MOVE_DOOR_RADIUS));
+        assert!(!push_fires_on_move(0.0, true, 5.0));
+        assert!(!push_fires_on_move(0.6, false, 5.0));
+        assert!(!push_fires_on_move(0.6, true, PUSH_FIRE_ON_MOVE_DOOR_RADIUS + 0.1));
+        assert!(!push_fires_on_move(f64::NAN, true, 5.0));
+        assert!(!push_fires_on_move(0.6, true, f64::NAN));
+    }
+
+    #[test]
+    fn push_scales_stand_ground_down() {
+        assert_eq!(pushed_stand_ground_chance(0.5, 0.0), 0.5);
+        assert_eq!(pushed_stand_ground_chance(0.5, 1.0), 0.0);
+        assert!((pushed_stand_ground_chance(1.0, 0.3) - 0.7).abs() < 1e-12);
+        assert_eq!(pushed_stand_ground_chance(0.4, f64::NAN), 0.4);
+    }
 }

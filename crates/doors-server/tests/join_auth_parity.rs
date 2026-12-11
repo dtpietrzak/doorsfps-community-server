@@ -1,6 +1,6 @@
 //! D5 join auth parity tests: Rust counterparts of
 //! - `server-community/authority/openAdmission_test.ts`
-//! - `server-community/authority/rankedAuth_test.ts`
+//! - `shared/authority/rankedAuth_test.ts`
 //! - `server-community/runtime/joinAuth_test.ts`
 //!
 //! Plus live local join tests for guest / owner / reclaim / replayed tokens.

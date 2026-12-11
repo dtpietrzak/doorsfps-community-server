@@ -13,7 +13,12 @@
 //!   doors-open edge.
 
 pub use crate::config::BotDifficulty;
+use crate::arena_log::{
+    ArenaEvent, ArenaKnobs, ArenaStatus, BIG_GAP, BIG_GAP_STEP_SCALE, EVENTS_CAP, HISTORY_CAP, MatchRecord,
+    RoleCounts, TeamSummary, human_result_for, knobs_for, outcome_for, tier_name,
+};
 use doors_bot_protocol::ObjectiveDirective;
+use std::sync::Arc;
 use doors_math::distance2;
 use doors_net::js_round;
 use doors_sim::{EntityRole, Player, Team};
@@ -80,6 +85,18 @@ pub fn door_push_deficit_factor(door_diff: f64) -> f64 {
 /// Trailing door push (0..1) for a team at `door_diff = own - enemy`.
 pub fn door_push_for(door_diff: f64, difficulty: BotDifficulty) -> f64 {
     door_push_tier_strength(difficulty) * door_push_deficit_factor(door_diff)
+}
+
+/// Final stretch of the match, in seconds, where a trailing team goes all-in.
+pub const ALL_IN_WINDOW_SEC: u32 = 20;
+
+/// A team trailing on doors with the live clock inside [`ALL_IN_WINDOW_SEC`]
+/// sends every bot at the enemy door and pushes at its tier maximum.
+/// `seconds_left` is `None` (or 0) when there is no live clock.
+pub fn is_all_in(door_diff: f64, seconds_left: Option<u32>) -> bool {
+    door_diff.is_finite()
+        && door_diff < 0.0
+        && seconds_left.is_some_and(|s| s > 0 && s <= ALL_IN_WINDOW_SEC)
 }
 
 /// One roster row (`DynamicArenaPlayerInput`).
@@ -188,7 +205,7 @@ pub fn step_combat_delay_ms(
     let cur = if current_ms.is_finite() { current_ms } else { 0.0 };
     let gap = bot_top_kd - human_top_kd;
     if gap > tier.kd_deadband {
-        let scale = if gap > 1.0 { 1.5 } else { 1.0 };
+        let scale = if gap > BIG_GAP { BIG_GAP_STEP_SCALE } else { 1.0 };
         return clamp_delay(cur + js_round(tier.step_up_ms * scale), tier);
     }
     if gap < -tier.kd_deadband {
@@ -363,6 +380,118 @@ pub struct DynamicArenaDirector {
     last_roster_key: String,
     door_push: PerTeam,
     last_doors_open: bool,
+    last_all_in: [bool; 2],
+    mode_id: String,
+    history: Arc<Vec<MatchRecord>>,
+    trace: Option<Trace>,
+    pending: Vec<Pending>,
+    /// Last logged role split, so a roster shuffle that changes nothing is not an event.
+    last_roles_sig: Option<[u32; 10]>,
+}
+
+/// Per-tick facts the match log needs (`record_tick`).
+pub struct TraceCtx<'a> {
+    pub tick: u32,
+    pub tick_hz: u32,
+    pub match_id: &'a str,
+    pub map: &'a str,
+    pub now_ms: i64,
+    pub voided: bool,
+}
+
+/// How often (ticks) the live K/D summary refreshes.
+const SUMMARY_EVERY_TICKS: u32 = 30;
+
+#[derive(Debug, Clone)]
+enum Pending {
+    Delay {
+        team: Team,
+        before: f64,
+        after: f64,
+        bot_kd: f64,
+        human_kd: f64,
+        gap: f64,
+        reason: &'static str,
+    },
+    Roles {
+        score_a: f64,
+        score_b: f64,
+        a: RoleCounts,
+        b: RoleCounts,
+        push_a: f64,
+        push_b: f64,
+        all_in_a: bool,
+        all_in_b: bool,
+    },
+}
+
+#[derive(Debug, Clone)]
+struct Trace {
+    match_id: String,
+    map: String,
+    started_at_ms: i64,
+    start_tick: u32,
+    last_tick: u32,
+    tick_hz: u32,
+    knobs: ArenaKnobs,
+    events: Vec<ArenaEvent>,
+    truncated: bool,
+    humans_seen: bool,
+    score_a: f64,
+    score_b: f64,
+    a: TeamSummary,
+    b: TeamSummary,
+}
+
+impl Trace {
+    fn record(&self, outcome: &'static str, ended_at_ms: Option<i64>) -> MatchRecord {
+        let human_result = human_result_for(&self.a, &self.b, outcome);
+        MatchRecord {
+            match_id: self.match_id.clone(),
+            map: self.map.clone(),
+            tier: self.knobs.tier,
+            started_at_ms: self.started_at_ms,
+            ended_at_ms,
+            duration_sec: f64::from(self.last_tick.saturating_sub(self.start_tick)) / f64::from(self.tick_hz.max(1)),
+            outcome,
+            human_result,
+            score_a: self.score_a,
+            score_b: self.score_b,
+            team_a: self.a.clone(),
+            team_b: self.b.clone(),
+            knobs: self.knobs.clone(),
+            events: self.events.clone(),
+            events_truncated: self.truncated,
+        }
+    }
+
+    fn push(&mut self, e: ArenaEvent) {
+        if self.events.len() >= EVENTS_CAP {
+            self.truncated = true;
+        } else {
+            self.events.push(e);
+        }
+    }
+}
+
+fn team_label(t: Team) -> &'static str {
+    match t {
+        Team::A => "A",
+        Team::B => "B",
+    }
+}
+
+fn summarize_team(players: &[ArenaPlayer], team: Team, delay_ms: f64, peak: f64) -> TeamSummary {
+    let humans: Vec<&ArenaPlayer> = players.iter().filter(|p| !p.is_bot && p.team == team).collect();
+    let bots: Vec<&ArenaPlayer> = players.iter().filter(|p| p.is_bot && !p.is_agent && p.team == team).collect();
+    TeamSummary {
+        humans: humans.len() as u32,
+        bots: bots.len() as u32,
+        human_kd: top_two_average_kd(&humans),
+        bot_kd: top_two_average_kd(&bots),
+        delay_ms,
+        peak_delay_ms: peak,
+    }
 }
 
 impl DynamicArenaDirector {
@@ -377,7 +506,19 @@ impl DynamicArenaDirector {
             last_roster_key: String::new(),
             door_push: PerTeam::default(),
             last_doors_open: false,
+            last_all_in: [false; 2],
+            mode_id: String::new(),
+            history: Arc::new(Vec::new()),
+            trace: None,
+            pending: Vec::new(),
+            last_roles_sig: None,
         }
+    }
+
+    /// The room's mode id, shown beside the knobs as the tier's source.
+    pub fn with_mode_id(mut self, mode_id: String) -> Self {
+        self.mode_id = mode_id;
+        self
     }
 
     pub fn difficulty(&self) -> BotDifficulty {
@@ -398,7 +539,128 @@ impl DynamicArenaDirector {
 
     /// Back to baseline: no delay, fresh spawns (every new match).
     pub fn reset(&mut self) {
-        *self = Self::new(self.difficulty);
+        // A match cut short (map change, restart) still goes in the log.
+        if let Some(tr) = self.trace.take() {
+            self.finalize(tr, "interrupted", None);
+        }
+        let fresh = Self::new(self.difficulty)
+            .with_mode_id(std::mem::take(&mut self.mode_id));
+        let history = Arc::clone(&self.history);
+        *self = fresh;
+        self.history = history;
+    }
+
+    fn finalize(&mut self, tr: Trace, outcome: &'static str, ended_at_ms: Option<i64>) {
+        // Bot-only matches (nobody to adapt to) are not worth a row.
+        if !tr.humans_seen {
+            return;
+        }
+        let rec = tr.record(outcome, ended_at_ms);
+        let h = Arc::make_mut(&mut self.history);
+        h.insert(0, rec);
+        h.truncate(HISTORY_CAP);
+    }
+
+    /// Feed the match log once per sim tick (after `on_tick`). Cheap on
+    /// ticks with nothing to record.
+    pub fn record_tick(
+        &mut self,
+        ctx: &TraceCtx<'_>,
+        roster_fn: impl Fn() -> Vec<ArenaPlayer>,
+        score_a: f64,
+        score_b: f64,
+        match_over: bool,
+    ) {
+        let delay_a = self.combat_delay_ms.a;
+        let delay_b = self.combat_delay_ms.b;
+        if match_over {
+            if let Some(mut tr) = self.trace.take() {
+                tr.last_tick = ctx.tick;
+                tr.score_a = score_a;
+                tr.score_b = score_b;
+                let roster = roster_fn();
+                tr.a = summarize_team(&roster, Team::A, delay_a, tr.a.peak_delay_ms.max(delay_a));
+                tr.b = summarize_team(&roster, Team::B, delay_b, tr.b.peak_delay_ms.max(delay_b));
+                tr.humans_seen |= tr.a.humans + tr.b.humans > 0;
+                Self::drain_pending(&mut self.pending, &mut tr, ctx);
+                let outcome = outcome_for(score_a, score_b, ctx.voided);
+                self.finalize(tr, outcome, Some(ctx.now_ms));
+            }
+            self.pending.clear();
+            return;
+        }
+        let difficulty = self.difficulty;
+        let mode_id = &self.mode_id;
+        let tr = self.trace.get_or_insert_with(|| Trace {
+            match_id: ctx.match_id.to_owned(),
+            map: ctx.map.to_owned(),
+            started_at_ms: ctx.now_ms,
+            start_tick: ctx.tick,
+            last_tick: ctx.tick,
+            tick_hz: ctx.tick_hz,
+            knobs: knobs_for(difficulty, mode_id),
+            events: Vec::new(),
+            truncated: false,
+            humans_seen: false,
+            score_a,
+            score_b,
+            a: TeamSummary::default(),
+            b: TeamSummary::default(),
+        });
+        tr.last_tick = ctx.tick;
+        tr.score_a = score_a;
+        tr.score_b = score_b;
+        tr.a.peak_delay_ms = tr.a.peak_delay_ms.max(delay_a);
+        tr.b.peak_delay_ms = tr.b.peak_delay_ms.max(delay_b);
+        let refresh = ctx.tick.is_multiple_of(SUMMARY_EVERY_TICKS) || tr.a.humans + tr.b.humans == 0;
+        if refresh {
+            let roster = roster_fn();
+            tr.a = summarize_team(&roster, Team::A, delay_a, tr.a.peak_delay_ms);
+            tr.b = summarize_team(&roster, Team::B, delay_b, tr.b.peak_delay_ms);
+            tr.humans_seen |= tr.a.humans + tr.b.humans > 0;
+        }
+        Self::drain_pending(&mut self.pending, tr, ctx);
+    }
+
+    fn drain_pending(pending: &mut Vec<Pending>, tr: &mut Trace, ctx: &TraceCtx<'_>) {
+        let t_sec = f64::from(ctx.tick.saturating_sub(tr.start_tick)) / f64::from(ctx.tick_hz.max(1));
+        for p in pending.drain(..) {
+            tr.push(match p {
+                Pending::Delay { team, before, after, bot_kd, human_kd, gap, reason } => ArenaEvent::DelayStep {
+                    tick: ctx.tick,
+                    t_sec,
+                    team: team_label(team),
+                    before_ms: before,
+                    after_ms: after,
+                    bot_kd,
+                    human_kd,
+                    gap,
+                    reason,
+                },
+                Pending::Roles { score_a, score_b, a, b, push_a, push_b, all_in_a, all_in_b } => ArenaEvent::Roles {
+                    tick: ctx.tick,
+                    t_sec,
+                    score_a,
+                    score_b,
+                    a,
+                    b,
+                    door_push_a: push_a,
+                    door_push_b: push_b,
+                    all_in_a,
+                    all_in_b,
+                },
+            });
+        }
+    }
+
+    /// Snapshot for the admin page: the match in progress and past matches.
+    pub fn status(&self) -> ArenaStatus {
+        ArenaStatus {
+            mode_id: self.mode_id.clone(),
+            tier: tier_name(self.difficulty),
+            live: self.trace.as_ref().map(|t| t.record("live", None)),
+            history: Arc::clone(&self.history),
+        }
     }
 
     pub fn door_push(&self, team: Team) -> f64 {
@@ -414,6 +676,7 @@ impl DynamicArenaDirector {
     }
 
     /// Observe the roster and team scores once per think frame.
+    #[allow(clippy::too_many_arguments)]
     pub fn on_tick(
         &mut self,
         players: &[ArenaPlayer],
@@ -422,6 +685,7 @@ impl DynamicArenaDirector {
         match_over: bool,
         doors_open: bool,
         enemy_doors: Option<(Vec2, Vec2)>,
+        seconds_left: Option<u32>,
     ) {
         if match_over {
             return;
@@ -461,27 +725,72 @@ impl DynamicArenaDirector {
         // `!==` on numbers: NaN (the reset value) never equals.
         #[allow(clippy::float_cmp)]
         let scores_changed = score_a != self.last_score_a || score_b != self.last_score_b;
-        if !(doors_opened || roster_key != self.last_roster_key || scores_changed) {
+        let all_in = [
+            is_all_in(score_a - score_b, seconds_left),
+            is_all_in(score_b - score_a, seconds_left),
+        ];
+        let all_in_changed = all_in != self.last_all_in;
+        if !(doors_opened || roster_key != self.last_roster_key || scores_changed || all_in_changed) {
             return;
         }
         self.last_roster_key = roster_key;
         self.last_score_a = score_a;
         self.last_score_b = score_b;
+        self.last_all_in = all_in;
         self.directives_by_bot.clear();
-        self.door_push.a = door_push_for(score_a - score_b, self.difficulty);
-        self.door_push.b = door_push_for(score_b - score_a, self.difficulty);
+        let max_push = door_push_tier_strength(self.difficulty);
+        self.door_push.a =
+            if all_in[0] { max_push } else { door_push_for(score_a - score_b, self.difficulty) };
+        self.door_push.b =
+            if all_in[1] { max_push } else { door_push_for(score_b - score_a, self.difficulty) };
         let bots_of = |team: Team| -> Vec<&ArenaPlayer> {
             players.iter().filter(|p| p.is_bot && !p.is_agent && p.team == team).collect()
         };
         let teams = [
-            (&team_a, score_a - score_b, bots_of(Team::A), enemy_doors.map(|d| d.0)),
-            (&team_b, score_b - score_a, bots_of(Team::B), enemy_doors.map(|d| d.1)),
+            (&team_a, score_a - score_b, bots_of(Team::A), enemy_doors.map(|d| d.0), all_in[0]),
+            (&team_b, score_b - score_a, bots_of(Team::B), enemy_doors.map(|d| d.1), all_in[1]),
         ];
-        for (ids, diff, bots, door) in teams {
+        let mut counts = [RoleCounts::default(); 2];
+        for (i, (ids, diff, bots, door, all_in)) in teams.into_iter().enumerate() {
             let order = rank_capture_candidates(&bots, door);
-            for (id, dir) in compute_team_objective_directives(ids, diff, self.difficulty, Some(&order)) {
+            let directives: Vec<(String, ObjectiveDirective)> = if all_in {
+                ids.iter().map(|id| (id.clone(), ObjectiveDirective::Capture)).collect()
+            } else {
+                compute_team_objective_directives(ids, diff, self.difficulty, Some(&order))
+            };
+            for (id, dir) in directives {
+                match dir {
+                    ObjectiveDirective::Capture => counts[i].capture += 1,
+                    ObjectiveDirective::Defend => counts[i].defend += 1,
+                    ObjectiveDirective::Slay => counts[i].slay += 1,
+                }
                 self.directives_by_bot.insert(id, dir);
             }
+        }
+        let sig = [
+            score_a as u32,
+            score_b as u32,
+            counts[0].capture,
+            counts[0].defend,
+            counts[0].slay,
+            counts[1].capture,
+            counts[1].defend,
+            counts[1].slay,
+            u32::from(all_in[0]),
+            u32::from(all_in[1]),
+        ];
+        if self.pending.len() < 64 && self.last_roles_sig != Some(sig) {
+            self.last_roles_sig = Some(sig);
+            self.pending.push(Pending::Roles {
+                score_a,
+                score_b,
+                a: counts[0],
+                b: counts[1],
+                push_a: self.door_push.a,
+                push_b: self.door_push.b,
+                all_in_a: all_in[0],
+                all_in_b: all_in[1],
+            });
         }
     }
 
@@ -515,8 +824,21 @@ impl DynamicArenaDirector {
         if sample_events < tier.min_sample_events {
             return;
         }
-        let next = step_combat_delay_ms(self.combat_delay_ms.get(bot_team), bot_kd, human_kd, &tier);
+        let before = self.combat_delay_ms.get(bot_team);
+        let next = step_combat_delay_ms(before, bot_kd, human_kd, &tier);
         self.combat_delay_ms.set(bot_team, next);
+        let gap = bot_kd - human_kd;
+        if gap.abs() > tier.kd_deadband && self.pending.len() < 64 {
+            self.pending.push(Pending::Delay {
+                team: bot_team,
+                before,
+                after: next,
+                bot_kd,
+                human_kd,
+                gap,
+                reason: if gap > 0.0 { "up" } else { "down" },
+            });
+        }
     }
 }
 
@@ -662,26 +984,26 @@ mod tests {
         let mut bot = row("bot:1", Team::A, true, 4.0, 1.0, 0);
         let mut agent = row("agent1", Team::A, true, 9.0, 0.0, 5);
         agent.is_agent = true;
-        d.on_tick(&[bot.clone(), human.clone(), agent.clone()], 0.0, 0.0, false, false, None);
+        d.on_tick(&[bot.clone(), human.clone(), agent.clone()], 0.0, 0.0, false, false, None, None);
         // First sighting at tick 0 is not a spawn nudge.
         assert_eq!(d.combat_delay_ms(Team::A), 0.0);
         assert_eq!(d.directive("bot:1"), Some(Capture));
         assert_eq!(d.directive("agent1"), None);
 
         bot.spawned_at_tick = 300;
-        d.on_tick(&[bot.clone(), human.clone()], 0.0, 0.0, false, false, None);
+        d.on_tick(&[bot.clone(), human.clone()], 0.0, 0.0, false, false, None, None);
         // Bot K/D 4 vs human 0.25: gap > 1 so 45 * 1.5 rounds to 68.
         assert_eq!(d.combat_delay_ms(Team::A), 68.0);
         assert_eq!(d.combat_delay_ms(Team::B), 0.0);
 
         // Trailing by two doors: team A pushes.
-        d.on_tick(&[bot.clone(), human.clone()], 0.0, 2.0, false, false, None);
+        d.on_tick(&[bot.clone(), human.clone()], 0.0, 2.0, false, false, None, None);
         assert_eq!(d.door_push(Team::A), 0.3);
         assert_eq!(d.door_push(Team::B), 0.0);
 
         // A finished match freezes everything.
         bot.spawned_at_tick = 600;
-        d.on_tick(&[bot.clone(), human.clone()], 0.0, 2.0, true, false, None);
+        d.on_tick(&[bot.clone(), human.clone()], 0.0, 2.0, true, false, None, None);
         assert_eq!(d.combat_delay_ms(Team::A), 68.0);
 
         d.reset();
@@ -691,11 +1013,44 @@ mod tests {
     }
 
     #[test]
+    fn trailing_team_goes_all_in_at_the_end() {
+        assert!(!is_all_in(0.0, Some(10)));
+        assert!(!is_all_in(-1.0, Some(21)));
+        assert!(!is_all_in(-1.0, Some(0)));
+        assert!(!is_all_in(-1.0, None));
+        assert!(is_all_in(-1.0, Some(20)));
+
+        let mut d = DynamicArenaDirector::new(BotDifficulty::Hard);
+        let human = row("h", Team::B, false, 0.0, 1.0, 0);
+        let b1 = row("bot:1", Team::A, true, 0.0, 0.0, 0);
+        let b2 = row("bot:2", Team::A, true, 0.0, 0.0, 0);
+        let b3 = row("bot:3", Team::A, true, 0.0, 0.0, 0);
+        let roster = [b1, b2, b3, human];
+        // Down one with time left: Terminal still keeps everyone capturing,
+        // so use Easy to see the split change.
+        let mut e = DynamicArenaDirector::new(BotDifficulty::Easy);
+        e.on_tick(&roster, 0.0, 1.0, false, false, None, Some(60));
+        let capturers = |d: &DynamicArenaDirector| {
+            ["bot:1", "bot:2", "bot:3"].iter().filter(|id| d.directive(id) == Some(Capture)).count()
+        };
+        assert_eq!(capturers(&e), 2);
+        assert_eq!(e.door_push(Team::A), 0.3 * 0.6);
+        e.on_tick(&roster, 0.0, 1.0, false, false, None, Some(15));
+        assert_eq!(capturers(&e), 3);
+        assert_eq!(e.door_push(Team::A), 0.3);
+        assert_eq!(e.door_push(Team::B), 0.0);
+        e.reset();
+        assert_eq!(e.door_push(Team::A), 0.0);
+        d.on_tick(&roster, 0.0, 1.0, false, false, None, Some(15));
+        assert_eq!(d.door_push(Team::A), 1.0);
+    }
+
+    #[test]
     fn too_few_events_do_not_step() {
         let mut d = DynamicArenaDirector::new(BotDifficulty::Easy);
         let human = row("h", Team::B, false, 0.0, 1.0, 0);
         let bot = row("bot:1", Team::A, true, 2.0, 0.0, 30);
-        d.on_tick(&[bot, human], 0.0, 0.0, false, false, None);
+        d.on_tick(&[bot, human], 0.0, 0.0, false, false, None, None);
         assert_eq!(d.combat_delay_ms(Team::A), 0.0);
     }
 
@@ -716,5 +1071,65 @@ mod tests {
         for mode in ["easy", "raid", "zombots", "community", ""] {
             assert_eq!(BotDifficulty::for_official_mode(mode), BotDifficulty::Easy, "{mode}");
         }
+    }
+
+    fn ctx(tick: u32) -> TraceCtx<'static> {
+        TraceCtx { tick, tick_hz: 30, match_id: "m1", map: "box", now_ms: 1_000 + i64::from(tick), voided: false }
+    }
+
+    #[test]
+    fn match_log_records_adaptation_and_outcome() {
+        let mut d = DynamicArenaDirector::new(BotDifficulty::Easy).with_mode_id("easy".into());
+        let human = row("h", Team::B, false, 1.0, 4.0, 0);
+        let mut bot = row("bot:1", Team::A, true, 4.0, 1.0, 0);
+        let roster = |bot: &ArenaPlayer, human: &ArenaPlayer| {
+            let (b, h) = (bot.clone(), human.clone());
+            move || vec![b.clone(), h.clone()]
+        };
+        d.on_tick(&[bot.clone(), human.clone()], 0.0, 0.0, false, false, None, None);
+        d.record_tick(&ctx(30), roster(&bot, &human), 0.0, 0.0, false);
+        assert!(d.status().live.is_some());
+
+        bot.spawned_at_tick = 300;
+        d.on_tick(&[bot.clone(), human.clone()], 0.0, 0.0, false, false, None, None);
+        d.record_tick(&ctx(300), roster(&bot, &human), 0.0, 1.0, false);
+        let live = d.status().live.unwrap();
+        assert_eq!(live.outcome, "live");
+        assert!(live.events.iter().any(|e| matches!(e, ArenaEvent::DelayStep { after_ms, .. } if *after_ms == 68.0)));
+        assert!(live.events.iter().any(|e| matches!(e, ArenaEvent::Roles { .. })));
+
+        d.record_tick(&ctx(900), roster(&bot, &human), 1.0, 5.0, true);
+        let st = d.status();
+        assert!(st.live.is_none());
+        let rec = &st.history[0];
+        assert_eq!(rec.outcome, "B");
+        assert_eq!(rec.human_result, Some("humans"));
+        assert_eq!(rec.team_a.peak_delay_ms, 68.0);
+        assert_eq!(rec.knobs.tier, "easy");
+        assert!((rec.duration_sec - 29.0).abs() < 1e-9);
+
+        // Intermission ticks and the next match's reset keep the history.
+        d.record_tick(&ctx(950), roster(&bot, &human), 1.0, 5.0, true);
+        d.reset();
+        assert_eq!(d.status().history.len(), 1);
+        assert_eq!(d.status().mode_id, "easy");
+    }
+
+    #[test]
+    fn bot_only_matches_are_not_logged() {
+        let mut d = DynamicArenaDirector::new(BotDifficulty::Easy);
+        let bot = row("bot:1", Team::A, true, 0.0, 0.0, 0);
+        d.record_tick(&ctx(30), || vec![bot.clone()], 0.0, 0.0, false);
+        d.record_tick(&ctx(60), || vec![bot.clone()], 1.0, 0.0, true);
+        assert!(d.status().history.is_empty());
+    }
+
+    #[test]
+    fn a_cut_short_match_is_logged_as_interrupted() {
+        let mut d = DynamicArenaDirector::new(BotDifficulty::Hard);
+        let human = row("h", Team::A, false, 0.0, 0.0, 0);
+        d.record_tick(&ctx(30), || vec![human.clone()], 0.0, 0.0, false);
+        d.reset();
+        assert_eq!(d.status().history[0].outcome, "interrupted");
     }
 }

@@ -2,6 +2,7 @@
 
 pub mod brain;
 pub mod combat;
+pub mod combat_delay;
 pub mod config;
 pub mod hooks;
 pub mod nav;

@@ -1,4 +1,4 @@
-//! Core simulation constants matching `server-community/shared/sim/game.ts`
+//! Core simulation constants matching `shared/sim/game.ts`
 //! and `playerModelDimensions.ts`.
 
 use doors_math::{floor, max, min};
